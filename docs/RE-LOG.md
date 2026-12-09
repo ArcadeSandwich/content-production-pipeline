@@ -35,3 +35,8 @@ REPORT sent to Main PC on 2026-12-09.
 ## Open
 - The Admin's answers on three questions: Option A or B; logging live chat; where the VODs come from.
 - Whether we copy Video's scanning and rendering code or import it read-only.
+
+## 2026-12-09: REA tool installed (the Admin's yes)
+- REA 7.0.0 (npm rea-agents, MIT) is in C:\tools\rea. It's registered as a connector for C:\content-pipeline only, not for other projects. REA's own setup, its skill and Hopper were not installed.
+- The system Node.js was updated from 24.21.0 to 24.22.3 (the Admin's choice), because REA needs 24.22.1 or newer.
+- Use rule: REA is only for open-source code, our own files, and the public behaviour of websites. Never on paid apps (no decompiling).
