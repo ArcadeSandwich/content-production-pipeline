@@ -40,3 +40,14 @@ REPORT sent to Main PC on 2026-12-09.
 - REA 7.0.0 (npm rea-agents, MIT) is in C:\tools\rea. It's registered as a connector for C:\content-pipeline only, not for other projects. REA's own setup, its skill and Hopper were not installed.
 - The system Node.js was updated from 24.21.0 to 24.22.3 (the Admin's choice), because REA needs 24.22.1 or newer.
 - Use rule: REA is only for open-source code, our own files, and the public behaviour of websites. Never on paid apps (no decompiling).
+
+## 2026-12-10: scope change to a web app; prototype 1 built
+- The Admin's Notion board "Scope" now defines the project: a hosted web app for a team serving clients. Roles are manager, editor and artist. It covers a media library with versions, a draft editor with a settings box per platform, review snapshots, approval and re-approval, comments, a calendar and save-to-phone. The Admin is a registered business, so platform app reviews (Meta, LinkedIn) are possible later.
+- Decided (the Admin's yes): web interface; Python (Flask) with plain pages; SQLite plus a media folder; build on this PC first, then move to the Admin's server.
+- The spreadsheet/folder plan from 2026-12-09 is replaced, and openpyxl was removed.
+- **Prototype 1** (webapp/) is a clickable thin slice: sign-in, invite links, roles, clients, a library (horizontal/vertical tabs, RAW → v1…, green outline while in production, the board's sorting rule), drafts with platform boxes, review snapshots, approve or request changes, re-approval after any edit, internal comments, simulated publishing (managers only) and a save-to-phone page.
+- Files are stored under their SHA-256 hash and never overwritten. Times are entered and shown in Oslo time and stored in UTC.
+- **Not built yet:** real platform posting (YouTube first; needs a Google Cloud project from the Admin), automatic posting at the scheduled time, timeline marks, the "what changed" view, transcription, the calendar grid, rights/embargo, campaigns and email notifications.
+- **Test:** tests/test_flow.py runs the whole workflow, including the permission checks, CSRF, re-approval and Oslo-to-UTC time. It passes. I also clicked through the library and the draft form in a browser.
+- **Run it:** `.venv\Scripts\python -m webapp`, then open http://127.0.0.1:8080. The first login is in instance\first-login.txt; the instance folder is never committed.
+- **Open questions:** Publishing (who publishes, and automatic at the set time?); rights/embargo; whether the two library cards are one library or two; notifications; campaigns; whether the Admin's server is the Oak World server.

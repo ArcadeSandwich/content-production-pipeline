@@ -1,0 +1,5 @@
+.venv/
+__pycache__/
+*.pyc
+# Local data: database, uploaded videos, secret key, first login. Never commit.
+instance/

@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}{{ shown.title }}{% endblock %}
+{% block body %}
+{% set staff = g.user.role in ('manager', 'editor') %}
+<p><a href="{{ url_for('posts') }}">← Posts</a></p>
+<h1>{{ shown.title }} <span class="status s-{{ p.status }}">{{ STATUS_LABEL[p.status] }}</span></h1>
+<p class="muted">{{ client.name }}{% if v %} · {{ v.asset_title }} · {{ 'RAW' if v.number == 0 else 'v' ~ v.number }}{% endif %}</p>
+
+<div class="grid2">
+  <section class="card">
+    {% if v %}
+    <video class="player {{ v.orientation }}" src="{{ url_for('media', version_id=v.id) }}" controls preload="metadata"></video>
+    <p><a class="button ghost" href="{{ url_for('save_to_phone', version_id=v.id) }}">Save to phone</a></p>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <h2>Preview</h2>
+    <p class="caption">{{ shown.caption or '(no caption)' }}</p>
+    <p><strong>Publish time:</strong> {{ to_oslo(shown.publish_at) or 'not set' }} <span class="muted">(Oslo)</span></p>
+    <p><strong>Destinations:</strong></p>
+    <ul>
+      {% for key, opts in shown.platforms.items() %}
+      <li>{{ PLATFORMS[key].label }}{% if PLATFORMS[key].route == 'phone' %} <span class="tag">via phone</span>{% endif %}
+        {% for k, val in opts.items() if val %}<span class="muted"> · {{ k|replace('_', ' ') }}: {{ 'yes' if val is sameas true else val }}</span>{% endfor %}</li>
+      {% else %}<li class="muted">No platforms chosen.</li>{% endfor %}
+    </ul>
+
+    <div class="actions">
+      {% if staff and p.status != 'published' %}
+        <a class="button ghost" href="{{ url_for('edit_post', post_id=p.id) }}">Edit</a>
+      {% endif %}
+      {% if staff and p.status in ('draft', 'changes_requested') %}
+        <form method="post" action="{{ url_for('send_for_review', post_id=p.id) }}">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button>Send for review</button></form>
+      {% endif %}
+      {% if p.status == 'in_review' and review and g.user.role in ('artist', 'manager') %}
+        <form method="post" action="{{ url_for('decide', post_id=p.id) }}" class="decide">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          <input type="hidden" name="review_id" value="{{ review.id }}">
+          <label>Note (optional) <input name="note" placeholder="What should change?"></label>
+          <button name="decision" value="approved">Approve</button>
+          <button name="decision" value="changes_requested" class="ghost">Request changes</button>
+        </form>
+      {% endif %}
+      {% if p.status == 'approved' and g.user.role == 'manager' %}
+        <form method="post" action="{{ url_for('publish', post_id=p.id) }}">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button>Publish now (simulated)</button></form>
+      {% endif %}
+    </div>
+    {% if p.status == 'draft' and reviews %}<p class="muted">Edited after the last review: needs a new approval.</p>{% endif %}
+  </section>
+</div>
+
+{% if decisions or reviews %}
+<section class="card">
+  <h2>Approval history</h2>
+  <ul>
+    {% for r in reviews|reverse %}
+    <li>Review #{{ r.id }} sent {{ to_oslo(r.sent) }}{% if r.outdated %} <span class="tag">outdated</span>{% endif %}
+      <ul>{% for d in decisions if d.rid == r.id %}
+        <li>{{ d.name }}: <strong>{{ 'approved' if d.decision == 'approved' else 'requested changes' }}</strong> · {{ to_oslo(d.created) }}</li>
+      {% endfor %}</ul>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if log %}
+<section class="card">
+  <h2>Publishing log</h2>
+  <ul>{% for l in log %}<li><strong>{{ PLATFORMS[l.platform].label }}</strong>: {{ l.result }} <span class="muted">{{ to_oslo(l.created) }}</span></li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+<section class="card" id="comments">
+  <h2>Comments</h2>
+  {% for c in comments %}
+  <div class="comment {{ 'internal' if c.internal }}">
+    <strong>{{ c.name }}</strong> <span class="muted">{{ c.role }} · {{ to_oslo(c.created) }}{% if c.review_id %} · on review #{{ c.review_id }}{% endif %}</span>
+    {% if c.internal %}<span class="tag">internal</span>{% endif %}
+    <p>{{ c.body }}</p>
+  </div>
+  {% else %}<p class="muted">No comments yet.</p>{% endfor %}
+  <form method="post" action="{{ url_for('comment', post_id=p.id) }}">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <textarea name="body" rows="2" placeholder="Write a comment" required></textarea>
+    {% if staff %}<label class="inline"><input type="checkbox" name="internal"> Internal (hidden from artists)</label>{% endif %}
+    <button>Comment</button>
+  </form>
+</section>
+{% endblock %}

@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit post' if post else 'New post' }}{% endblock %}
+{% block body %}
+<h1>{{ 'Edit post' if post else 'New post' }}</h1>
+{% if post and post.status in ('in_review', 'approved', 'changes_requested') %}
+<div class="flash warn">This post has been sent for review. Saving a change makes the review outdated, and it must be approved again.</div>
+{% endif %}
+<form method="post" class="card">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <label>Video
+    <select name="version_id" required>
+      <option value="">Choose a video version…</option>
+      {% for v in versions %}
+      <option value="{{ v.id }}" {{ 'selected' if v.id == preselect }}>
+        {{ v.client_name }} · {{ v.title }} · {{ 'RAW' if v.number == 0 else 'v' ~ v.number }} · {{ v.orientation }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Title <input name="title" value="{{ post.title if post else '' }}" required></label>
+  <label>Caption / description <textarea name="caption" rows="4">{{ post.caption if post else '' }}</textarea></label>
+  <label>Publish time (Oslo) <input type="datetime-local" name="publish_at" value="{{ publish_input }}"></label>
+
+  <h2>Platforms</h2>
+  <p class="muted">Tick a platform to open its own settings box. Posting is simulated in this prototype.</p>
+  <div class="pfboxes">
+    {% for key, spec in PLATFORMS.items() %}
+    {% set on = key in chosen %}
+    <details class="pfbox" {{ 'open' if on }}>
+      <summary>
+        <label class="inline"><input type="checkbox" name="pf_{{ key }}" {{ 'checked' if on }}
+               onchange="this.closest('details').open = this.checked"> {{ spec.label }}</label>
+        {% if spec.route == 'phone' %}<span class="tag">via phone</span>{% endif %}
+      </summary>
+      {% for name, label, kind, choices in spec.options %}
+        {% set val = chosen.get(key, {}).get(name) %}
+        {% if kind == 'select' %}
+        <label>{{ label }} <select name="pf_{{ key }}_{{ name }}">
+          {% for ch in choices %}<option {{ 'selected' if val == ch }}>{{ ch }}</option>{% endfor %}</select></label>
+        {% elif kind == 'check' %}
+        <label class="inline"><input type="checkbox" name="pf_{{ key }}_{{ name }}" {{ 'checked' if val }}> {{ label }}</label>
+        {% else %}
+        <label>{{ label }} <input name="pf_{{ key }}_{{ name }}" value="{{ val or '' }}"></label>
+        {% endif %}
+      {% else %}
+        <p class="muted">{{ 'The client saves the video to their phone and posts it themselves.' if spec.route == 'phone' else 'No extra settings.' }}</p>
+      {% endfor %}
+    </details>
+    {% endfor %}
+  </div>
+  <button>{{ 'Save changes' if post else 'Create draft' }}</button>
+</form>
+{% endblock %}

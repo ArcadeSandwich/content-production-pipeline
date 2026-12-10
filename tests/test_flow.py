@@ -1,0 +1,160 @@
+"""End-to-end test of the prototype workflow with the Flask test client.
+
+Run: .venv\\Scripts\\python -m unittest discover -s tests -v
+Needs ffmpeg/ffprobe (see webapp/media.py) to make two tiny test videos.
+"""
+import io
+import json
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from webapp.app import create_app
+from webapp.media import ffprobe_path
+
+
+def make_video(path, w, h):
+    ffmpeg = str(Path(ffprobe_path()).with_name("ffmpeg.exe"))
+    subprocess.run([ffmpeg, "-v", "error", "-y", "-f", "lavfi", "-i", f"testsrc=size={w}x{h}:rate=25",
+                    "-t", "1", "-pix_fmt", "yuv420p", str(path)], check=True)
+
+
+class Flow(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = Path(tempfile.mkdtemp())
+        make_video(cls.tmp / "wide.mp4", 320, 180)
+        make_video(cls.tmp / "tall.mp4", 180, 320)
+        cls.app = create_app(cls.tmp / "instance")
+        cls.app.config["TESTING"] = True
+        text = (cls.tmp / "instance" / "first-login.txt").read_text()
+        cls.admin_pw = re.search(r"Password: (\S+)", text).group(1)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def client_for(self, email, pw):
+        c = self.app.test_client()
+        c.get("/login")
+        with c.session_transaction() as s:
+            s["csrf"] = "t"
+        r = c.post("/login", data={"email": email, "password": pw, "csrf": "t"})
+        self.assertEqual(r.status_code, 302, f"login failed for {email}")
+        with c.session_transaction() as s:
+            s["csrf"] = "t"
+        return c
+
+    def upload(self, c, name, title):
+        data = {"csrf": "t", "client_id": "1", "title": title, "orientation": "auto",
+                "file": (io.BytesIO((self.tmp / name).read_bytes()), name)}
+        return c.post("/library/upload", data=data, content_type="multipart/form-data")
+
+    def test_full_workflow(self):
+        mgr = self.client_for("admin@local", self.admin_pw)
+
+        # CSRF: a form post without the token is refused.
+        self.assertEqual(mgr.post("/team", data={"action": "client", "name": "X"}).status_code, 400)
+
+        # Library: shape detected automatically.
+        r = self.upload(mgr, "wide.mp4", "Wide clip")
+        self.assertEqual(r.status_code, 302)
+        self.upload(mgr, "tall.mp4", "Tall clip")
+        self.assertIn(b"Wide clip", mgr.get("/library?client=1&tab=horizontal").data)
+        self.assertNotIn(b"Wide clip", mgr.get("/library?client=1&tab=vertical").data)
+        self.assertIn(b"Tall clip", mgr.get("/library?client=1&tab=vertical").data)
+
+        # New version -> in production (green outline), listed first.
+        mgr.post("/asset/1", data={"csrf": "t", "action": "version", "note": "tighter cut",
+                                   "file": (io.BytesIO((self.tmp / "wide.mp4").read_bytes() + b"x"), "wide2.mp4")},
+                 content_type="multipart/form-data")
+        page = mgr.get("/library?client=1&tab=horizontal").data.decode()
+        self.assertIn("thumb inprod", page)
+        self.assertIn("v1", page)
+
+        # Invite an artist for client 1.
+        mgr.post("/team", data={"csrf": "t", "action": "invite", "role": "artist", "client_id": "1"})
+        token = re.search(r"/invite/([\w-]+)", mgr.get("/team").data.decode()).group(1)
+        art = self.app.test_client()
+        art.get(f"/invite/{token}")
+        with art.session_transaction() as s:
+            s["csrf"] = "t"
+        r = art.post(f"/invite/{token}", data={"csrf": "t", "name": "Artist A", "email": "a@x.no",
+                                               "password": "longpassword1"})
+        self.assertEqual(r.status_code, 302)
+        with art.session_transaction() as s:  # signing in starts a fresh session
+            s["csrf"] = "t"
+        # Invite works only once.
+        self.assertIn(b"not valid", self.app.test_client().get(f"/invite/{token}").data)
+
+        # Artist can't see the library or drafts.
+        self.assertEqual(art.get("/library").status_code, 403)
+        self.assertEqual(art.get("/media/1").status_code, 404)
+
+        # Draft with per-platform boxes.
+        r = mgr.post("/post/new", data={"csrf": "t", "version_id": "2", "title": "First post",
+                                        "caption": "Hello", "publish_at": "2026-12-24T18:00",
+                                        "pf_youtube": "on", "pf_youtube_privacy": "unlisted",
+                                        "pf_youtube_category": "Gaming", "pf_tiktok": "on"})
+        self.assertEqual(r.status_code, 302)
+        post_url = r.headers["Location"]
+        self.assertEqual(art.get(post_url).status_code, 404, "artist must not see a draft")
+
+        # Oslo 18:00 in December = 17:00 UTC.
+        with self.app.app_context():
+            from webapp.db import get_db
+            row = get_db().execute("SELECT publish_at, platforms FROM posts WHERE id = 1").fetchone()
+        self.assertTrue(row["publish_at"].startswith("2026-12-24T17:00"))
+        self.assertEqual(json.loads(row["platforms"])["youtube"]["privacy"], "unlisted")
+
+        # Send for review -> artist sees it and its file.
+        mgr.post(f"{post_url}/send", data={"csrf": "t"})
+        page = art.get(post_url).data.decode()
+        self.assertIn("Waiting for approval", page)
+        self.assertEqual(art.get("/media/2").status_code, 200)
+
+        # Internal comment hidden from the artist.
+        mgr.post(f"{post_url}/comment", data={"csrf": "t", "body": "secret note", "internal": "on"})
+        mgr.post(f"{post_url}/comment", data={"csrf": "t", "body": "public note"})
+        page = art.get(post_url).data.decode()
+        self.assertNotIn("secret note", page)
+        self.assertIn("public note", page)
+
+        # Artist approves; edit afterwards forces re-approval and blocks publishing.
+        art.post(f"{post_url}/decide", data={"csrf": "t", "review_id": "1", "decision": "approved"})
+        self.assertIn("Approved", mgr.get(post_url).data.decode())
+        mgr.post(f"{post_url}/edit", data={"csrf": "t", "version_id": "2", "title": "First post!",
+                                           "caption": "Hello", "publish_at": "2026-12-24T18:00",
+                                           "pf_youtube": "on", "pf_youtube_privacy": "unlisted",
+                                           "pf_youtube_category": "Gaming", "pf_tiktok": "on"})
+        mgr.post(f"{post_url}/publish", data={"csrf": "t"})
+        self.assertIn("Draft", mgr.get(post_url).data.decode())
+        # Old review link is outdated: approving it again is refused.
+        art.post(f"{post_url}/decide", data={"csrf": "t", "review_id": "1", "decision": "approved"})
+        self.assertEqual(art.get(post_url).status_code, 404, "post went back to draft")
+
+        # Re-send, artist approves, manager publishes (simulated).
+        mgr.post(f"{post_url}/send", data={"csrf": "t"})
+        art.post(f"{post_url}/decide", data={"csrf": "t", "review_id": "2", "decision": "approved"})
+        self.assertEqual(art.post(f"{post_url}/publish", data={"csrf": "t"}).status_code, 403)
+        mgr.post(f"{post_url}/publish", data={"csrf": "t"})
+        page = mgr.get(post_url).data.decode()
+        self.assertIn("Published", page)
+        self.assertIn("Simulated", page)
+        self.assertIn("Via phone", page)
+
+        # Save-to-phone page and original file download.
+        self.assertIn(b"Save video", art.get("/save/2").data)
+        r = art.get("/media/2?download=1")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.data, (self.tmp / "tall.mp4").read_bytes(), "file must be the untouched original")
+
+        # Posts list shows the post in Oslo time.
+        self.assertIn("24 Dec 2026 18:00", mgr.get("/posts").data.decode())
+
+
+if __name__ == "__main__":
+    unittest.main()

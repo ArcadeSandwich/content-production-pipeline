@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Posts{% endblock %}
+{% block body %}
+<h1>{{ 'Posts' if g.user.role != 'artist' else 'Posts for your review' }}</h1>
+{% if g.user.role != 'artist' %}
+<form class="filters" method="get">
+  <select name="client"><option value="">All clients</option>
+    {% for c in clients %}<option value="{{ c.id }}" {{ 'selected' if args.get('client') == c.id|string }}>{{ c.name }}</option>{% endfor %}</select>
+  <select name="status"><option value="">Any status</option>
+    {% for k, label in STATUS_LABEL.items() %}<option value="{{ k }}" {{ 'selected' if args.get('status') == k }}>{{ label }}</option>{% endfor %}</select>
+  <select name="platform"><option value="">Any platform</option>
+    {% for k, spec in PLATFORMS.items() %}<option value="{{ k }}" {{ 'selected' if args.get('platform') == k }}>{{ spec.label }}</option>{% endfor %}</select>
+  <button>Filter</button>
+</form>
+{% endif %}
+
+{% macro row(p) %}
+<a class="postrow" href="{{ url_for('post', post_id=p.id) }}">
+  <span class="when">{{ to_oslo(p.publish_at) or 'No time set' }}</span>
+  <span class="what"><strong>{{ p.title }}</strong> <span class="muted">· {{ p.client_name }}</span></span>
+  <span class="status s-{{ p.status }}">{{ STATUS_LABEL[p.status] }}</span>
+</a>
+{% endmacro %}
+
+<section class="card">
+  <h2>Scheduled <span class="muted">(Oslo time)</span></h2>
+  {% for p in scheduled %}{{ row(p) }}{% else %}<p class="muted">Nothing scheduled.</p>{% endfor %}
+</section>
+<section class="card">
+  <h2>Unscheduled</h2>
+  {% for p in unscheduled %}{{ row(p) }}{% else %}<p class="muted">No unscheduled posts.</p>{% endfor %}
+</section>
+{% endblock %}

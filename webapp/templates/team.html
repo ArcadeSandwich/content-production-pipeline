@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Team{% endblock %}
+{% block body %}
+<h1>Team and clients</h1>
+<div class="grid2">
+  <section class="card">
+    <h2>Invite someone</h2>
+    <form method="post">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="invite">
+      <label>Role
+        <select name="role">
+          <option value="artist">Artist (sees only posts shared with them; can comment and approve)</option>
+          <option value="editor">Editor (drafts and library)</option>
+          <option value="manager">Manager (everything)</option>
+        </select>
+      </label>
+      <label>Client (for artists)
+        <select name="client_id">{% for c in clients %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select>
+      </label>
+      <button>Create invite link</button>
+    </form>
+  </section>
+  <section class="card">
+    <h2>Add a client</h2>
+    <form method="post">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="client">
+      <label>Client name <input name="name" required></label>
+      <button>Add client</button>
+    </form>
+    <p class="muted">Clients: {% for c in clients %}{{ c.name }}{% if not loop.last %}, {% endif %}{% endfor %}</p>
+  </section>
+</div>
+
+{% if invites %}
+<section class="card">
+  <h2>Open invite links</h2>
+  <p class="muted">Copy a link and send it yourself. Each link works once.</p>
+  <table>
+    <tr><th>Role</th><th>Client</th><th>Link</th></tr>
+    {% for i in invites %}
+    <tr><td>{{ i.role }}</td><td>{{ i.client_name or '' }}</td>
+        <td><input class="copy" readonly value="{{ url_for('accept_invite', token=i.token, _external=True) }}" onclick="this.select()"></td></tr>
+    {% endfor %}
+  </table>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>People</h2>
+  <table>
+    <tr><th>Name</th><th>Email</th><th>Role</th><th>Client</th><th></th></tr>
+    {% for u in users %}
+    <tr class="{{ '' if u.active else 'muted' }}">
+      <td>{{ u.name }}</td><td>{{ u.email }}</td><td>{{ u.role }}</td><td>{{ u.client_name or '' }}</td>
+      <td>{% if u.active and u.id != g.user.id %}
+        <form method="post" onsubmit="return confirm('Remove access for {{ u.name }}?')">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          <input type="hidden" name="action" value="deactivate"><input type="hidden" name="user_id" value="{{ u.id }}">
+          <button class="link danger">Remove</button>
+        </form>{% elif not u.active %}removed{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+</section>
+{% endblock %}

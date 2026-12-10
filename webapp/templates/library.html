@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Library{% endblock %}
+{% block body %}
+<h1>Media library</h1>
+<form class="filters" method="get">
+  <select name="client" onchange="this.form.submit()">
+    {% for c in clients %}<option value="{{ c.id }}" {{ 'selected' if c.id == client_id }}>{{ c.name }}</option>{% endfor %}
+  </select>
+  <input type="hidden" name="tab" value="{{ tab }}">
+  <input name="q" value="{{ q }}" placeholder="Search title or tags">
+  <button>Search</button>
+</form>
+<nav class="tabs">
+  <a class="{{ 'on' if tab == 'horizontal' }}" href="{{ url_for('library', client=client_id, tab='horizontal') }}">Horizontal 16:9</a>
+  <a class="{{ 'on' if tab == 'vertical' }}" href="{{ url_for('library', client=client_id, tab='vertical') }}">Vertical 9:16</a>
+</nav>
+
+<div class="thumbs">
+  {% for a in assets %}
+  <a class="thumb {{ 'inprod' if a.n_versions > 1 }} {{ tab }}" href="{{ url_for('asset', asset_id=a.id) }}">
+    <video src="{{ url_for('media', version_id=a.latest_id) }}#t=1" preload="metadata" muted></video>
+    <span class="t">{{ a.title }}</span>
+    <span class="v">{{ 'RAW' if a.latest_no == 0 else 'v' ~ a.latest_no }}{% if a.n_versions > 1 %} · in production{% endif %}</span>
+  </a>
+  {% else %}
+  <p class="muted">No {{ tab }} videos for this client yet.</p>
+  {% endfor %}
+</div>
+
+<section class="card">
+  <h2>Upload a new video (saved as RAW)</h2>
+  <form method="post" action="{{ url_for('upload_asset') }}" enctype="multipart/form-data">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="client_id" value="{{ client_id }}">
+    <label>Video file <input type="file" name="file" accept="video/*" required></label>
+    <label>Title <input name="title" placeholder="Defaults to the file name"></label>
+    <label>Tags <input name="tags" placeholder="e.g. funny, minecraft"></label>
+    <label>Shape
+      <select name="orientation">
+        <option value="auto">Detect automatically</option>
+        <option value="horizontal">Horizontal 16:9</option>
+        <option value="vertical">Vertical 9:16</option>
+      </select>
+    </label>
+    <button>Upload</button>
+  </form>
+  <p class="muted">Green outline = being worked on (has an edited version). Videos in production are listed first, newest edit on top.</p>
+</section>
+{% endblock %}

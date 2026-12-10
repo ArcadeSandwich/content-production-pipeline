@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}{{ a.title }}{% endblock %}
+{% block body %}
+<p><a href="{{ url_for('library', client=a.client_id, tab=a.orientation) }}">← Library ({{ a.client_name }})</a></p>
+<h1>{{ a.title }}</h1>
+{% set latest = versions[-1] %}
+<div class="grid2">
+  <section class="card">
+    <video class="player {{ a.orientation }}" src="{{ url_for('media', version_id=latest.id) }}" controls preload="metadata"></video>
+    <p>
+      <a class="button" href="{{ url_for('new_post', version=latest.id) }}">Make a post with {{ 'RAW' if latest.number == 0 else 'v' ~ latest.number }}</a>
+      <a class="button ghost" href="{{ url_for('save_to_phone', version_id=latest.id) }}">Save to phone</a>
+    </p>
+  </section>
+  <section class="card">
+    <h2>Version timeline</h2>
+    <ol class="timeline">
+      {% for v in versions %}
+      <li>
+        <strong>{{ 'RAW' if v.number == 0 else 'v' ~ v.number }}</strong>
+        <span class="muted">{{ to_oslo(v.created) }} · {{ v.uploader }}
+          {% if v.width %} · {{ v.width }}×{{ v.height }}{% endif %}
+          {% if v.duration %} · {{ '%.0f' % v.duration }} s{% endif %}
+          · {{ '%.1f' % (v.size / 1048576) }} MB</span>
+        {% if v.note and v.number > 0 %}<div>{{ v.note }}</div>{% endif %}
+        <a href="{{ url_for('media', version_id=v.id) }}" target="_blank">watch</a>
+      </li>
+      {% endfor %}
+    </ol>
+    <form method="post" enctype="multipart/form-data">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="version">
+      <label>Upload edited version (becomes v{{ latest.number + 1 }}) <input type="file" name="file" accept="video/*" required></label>
+      <label>What changed <input name="note" placeholder="e.g. tighter cut, captions added"></label>
+      <button>Add version</button>
+    </form>
+  </section>
+</div>
+<section class="card">
+  <h2>Details</h2>
+  <form method="post" class="row">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="details">
+    <label>Title <input name="title" value="{{ a.title }}"></label>
+    <label>Tags <input name="tags" value="{{ a.tags }}"></label>
+    <button>Save</button>
+  </form>
+  <form method="post" onsubmit="return confirm('Archive this video? Posts that use it keep their exact file.')">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="archive">
+    <button class="link danger">Archive video</button>
+  </form>
+</section>
+{% endblock %}

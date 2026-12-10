@@ -1,0 +1,122 @@
+"""SQLite database: schema and connection helpers."""
+import sqlite3
+from flask import g, current_app
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS clients (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    created TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY,
+    email TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    pw_hash TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('manager','editor','artist')),
+    client_id INTEGER REFERENCES clients(id),   -- set for artists only
+    active INTEGER NOT NULL DEFAULT 1,
+    created TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS invites (
+    token TEXT PRIMARY KEY,
+    role TEXT NOT NULL,
+    client_id INTEGER REFERENCES clients(id),
+    created_by INTEGER NOT NULL REFERENCES users(id),
+    used_by INTEGER REFERENCES users(id),
+    created TEXT NOT NULL
+);
+-- An asset is one video in the library; its files are versions (0 = RAW).
+CREATE TABLE IF NOT EXISTS assets (
+    id INTEGER PRIMARY KEY,
+    client_id INTEGER NOT NULL REFERENCES clients(id),
+    title TEXT NOT NULL,
+    tags TEXT NOT NULL DEFAULT '',
+    orientation TEXT NOT NULL CHECK (orientation IN ('horizontal','vertical')),
+    archived INTEGER NOT NULL DEFAULT 0,
+    created_by INTEGER NOT NULL REFERENCES users(id),
+    created TEXT NOT NULL
+);
+-- Files are stored by content hash and never overwritten.
+CREATE TABLE IF NOT EXISTS versions (
+    id INTEGER PRIMARY KEY,
+    asset_id INTEGER NOT NULL REFERENCES assets(id),
+    number INTEGER NOT NULL,
+    sha256 TEXT NOT NULL,
+    filename TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    width INTEGER, height INTEGER, duration REAL,
+    note TEXT NOT NULL DEFAULT '',
+    uploaded_by INTEGER NOT NULL REFERENCES users(id),
+    created TEXT NOT NULL,
+    UNIQUE (asset_id, number)
+);
+-- status: draft | in_review | changes_requested | approved | published
+CREATE TABLE IF NOT EXISTS posts (
+    id INTEGER PRIMARY KEY,
+    client_id INTEGER NOT NULL REFERENCES clients(id),
+    title TEXT NOT NULL,
+    caption TEXT NOT NULL DEFAULT '',
+    version_id INTEGER REFERENCES versions(id),
+    platforms TEXT NOT NULL DEFAULT '{}',      -- JSON: {platform: {option: value}}
+    publish_at TEXT,                            -- UTC ISO time, or NULL = unscheduled
+    status TEXT NOT NULL DEFAULT 'draft',
+    created_by INTEGER NOT NULL REFERENCES users(id),
+    created TEXT NOT NULL,
+    updated TEXT NOT NULL
+);
+-- A review is an exact snapshot of a post, sent to the artist.
+CREATE TABLE IF NOT EXISTS reviews (
+    id INTEGER PRIMARY KEY,
+    post_id INTEGER NOT NULL REFERENCES posts(id),
+    snapshot TEXT NOT NULL,                     -- JSON copy of the post at send time
+    outdated INTEGER NOT NULL DEFAULT 0,
+    sent_by INTEGER NOT NULL REFERENCES users(id),
+    sent TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS decisions (
+    id INTEGER PRIMARY KEY,
+    review_id INTEGER NOT NULL REFERENCES reviews(id),
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    decision TEXT NOT NULL CHECK (decision IN ('approved','changes_requested')),
+    created TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS comments (
+    id INTEGER PRIMARY KEY,
+    post_id INTEGER NOT NULL REFERENCES posts(id),
+    review_id INTEGER REFERENCES reviews(id),
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    body TEXT NOT NULL,
+    internal INTEGER NOT NULL DEFAULT 0,        -- 1 = hidden from artists
+    created TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS publish_log (
+    id INTEGER PRIMARY KEY,
+    post_id INTEGER NOT NULL REFERENCES posts(id),
+    review_id INTEGER NOT NULL REFERENCES reviews(id),
+    platform TEXT NOT NULL,
+    result TEXT NOT NULL,
+    created TEXT NOT NULL
+);
+"""
+
+
+def get_db():
+    if "db" not in g:
+        g.db = sqlite3.connect(current_app.config["DATABASE"])
+        g.db.row_factory = sqlite3.Row
+        g.db.execute("PRAGMA foreign_keys = ON")
+    return g.db
+
+
+def close_db(_exc=None):
+    db = g.pop("db", None)
+    if db is not None:
+        db.close()
+
+
+def init_db(path):
+    con = sqlite3.connect(path)
+    con.executescript(SCHEMA)
+    con.commit()
+    con.close()

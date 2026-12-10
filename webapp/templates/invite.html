@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Join{% endblock %}
+{% block body %}
+<section class="card narrow">
+  <h1>You're invited</h1>
+  <p>Role: <strong>{{ inv.role }}</strong>{% if client %} for <strong>{{ client.name }}</strong>{% endif %}.</p>
+  <form method="post">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label>Your name <input name="name" required></label>
+    <label>Email <input name="email" type="email" required></label>
+    <label>Choose a password (at least 10 characters) <input name="password" type="password" minlength="10" required></label>
+    <button>Create account</button>
+  </form>
+</section>
+{% endblock %}
