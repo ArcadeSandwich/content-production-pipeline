@@ -90,6 +90,16 @@ CREATE TABLE IF NOT EXISTS comments (
     internal INTEGER NOT NULL DEFAULT 0,        -- 1 = hidden from artists
     created TEXT NOT NULL
 );
+-- Revision marks: a point on one version's timeline with a note.
+CREATE TABLE IF NOT EXISTS marks (
+    id INTEGER PRIMARY KEY,
+    version_id INTEGER NOT NULL REFERENCES versions(id),
+    t REAL NOT NULL,                            -- seconds from the start
+    note TEXT NOT NULL DEFAULT '',
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    created TEXT NOT NULL,
+    updated TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS publish_log (
     id INTEGER PRIMARY KEY,
     post_id INTEGER NOT NULL REFERENCES posts(id),

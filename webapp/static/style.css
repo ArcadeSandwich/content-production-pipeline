@@ -58,3 +58,35 @@ input.copy { font-size:.8rem; }
 .actions form { display:inline-block; } .decide { display:block !important; margin-top:8px; }
 .comment { border-left:3px solid var(--line); padding:4px 10px; margin:8px 0; } .comment.internal { border-color:var(--warn); background:#fffbeb; }
 .comment p { margin:4px 0; white-space:pre-wrap; }
+
+/* ---------- video page: timeline and revision marks ---------- */
+.grid2.wide-left { grid-template-columns: 3fr 2fr; }
+@media (max-width:760px) { .grid2.wide-left { grid-template-columns:1fr; } }
+.small { font-size:.85rem; }
+kbd { border:1px solid var(--line); border-bottom-width:2px; border-radius:4px; padding:0 5px; font-size:.8rem; background:#fff; }
+#vid { cursor:pointer; }
+.controls { display:flex; align-items:center; gap:8px; margin-top:8px; }
+.controls button { margin:0; }
+button.icon { background:#111827; width:38px; padding:8px 0; text-align:center; }
+#mark { background:#ea580c; font-weight:600; }
+.clock { font-variant-numeric:tabular-nums; font-size:.85rem; color:var(--muted); white-space:nowrap; }
+.bar { position:relative; flex:1; height:30px; background:#e5e7eb; border-radius:6px; cursor:pointer; user-select:none; }
+.bar .fill { position:absolute; left:0; top:0; bottom:0; background:#bfdbfe; border-radius:6px 0 0 6px; pointer-events:none; }
+.bar .head { position:absolute; top:-3px; bottom:-3px; width:3px; margin-left:-1px; background:var(--accent); border-radius:2px; pointer-events:none; }
+.bar .ghost { display:none; position:absolute; top:0; bottom:0; width:1px; background:#111827; opacity:.5; pointer-events:none; }
+.bar .ghost span { position:absolute; bottom:34px; left:50%; transform:translateX(-50%); background:#111827; color:#fff; font-size:.75rem; padding:2px 6px; border-radius:4px; white-space:nowrap; opacity:1; }
+.bar .mk { position:absolute; top:-5px; bottom:-5px; width:4px; margin-left:-2px; background:#ea580c; border-radius:2px; cursor:pointer; z-index:2; }
+.bar .mk:hover, .bar .mk.on { background:#9a3412; width:6px; margin-left:-3px; }
+.timeline li.current { background:#eff6ff; border-radius:6px; padding:4px 6px; margin-left:-6px; }
+.marks-tag { background:#ffedd5; color:#9a3412; }
+.marklist { list-style:none; padding:0; margin:0; }
+.marklist li { border:1px solid var(--line); border-left:4px solid #ea580c; border-radius:8px; margin:6px 0; background:#fff; }
+.marklist li.open { border-color:#ea580c; box-shadow:0 0 0 2px #ffedd5; }
+.marklist .mhead { display:flex; gap:10px; align-items:center; padding:8px 10px; cursor:pointer; }
+.marklist .mnum { font-weight:700; color:#9a3412; width:28px; }
+.marklist .mtime { font-variant-numeric:tabular-nums; background:#f3f4f6; border-radius:4px; padding:1px 6px; font-size:.85rem; }
+.marklist .mprev { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.marklist li.open .mprev { white-space:normal; }
+.marklist .mbox { padding:0 10px 10px; }
+.marklist .mbox textarea { margin-bottom:6px; }
+.marklist .mbox .status { margin-left:8px; }

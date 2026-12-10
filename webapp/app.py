@@ -167,7 +167,8 @@ def register_routes(app):
     @app.before_request
     def check_csrf():
         if request.method == "POST":
-            if request.form.get("csrf") != session.get("csrf"):
+            token = request.form.get("csrf") or request.headers.get("X-CSRF")
+            if not token or token != session.get("csrf"):
                 abort(400, "Form expired. Go back, reload the page and try again.")
 
     # ---------- sign-in ----------
@@ -361,9 +362,58 @@ def register_routes(app):
             db.commit()
             return redirect(url_for("asset", asset_id=asset_id))
         versions = db.execute(
-            "SELECT v.*, u.name AS uploader FROM versions v JOIN users u ON u.id = v.uploaded_by "
+            "SELECT v.*, u.name AS uploader, (SELECT COUNT(*) FROM marks m WHERE m.version_id = v.id) AS n_marks "
+            "FROM versions v JOIN users u ON u.id = v.uploaded_by "
             "WHERE asset_id = ? ORDER BY number", (asset_id,)).fetchall()
-        return render_template("asset.html", a=a, versions=versions)
+        # The player shows one version (?v=<id>), the latest by default.
+        shown = next((v for v in versions if v["id"] == request.args.get("v", type=int)), versions[-1])
+        return render_template("asset.html", a=a, versions=versions, shown=shown,
+                               marks=marks_for(shown["id"]))
+
+    # ---------- revision marks (staff) ----------
+
+    def marks_for(version_id):
+        rows = get_db().execute(
+            "SELECT m.id, m.t, m.note, u.name FROM marks m JOIN users u ON u.id = m.user_id "
+            "WHERE m.version_id = ? ORDER BY m.t, m.id", (version_id,)).fetchall()
+        return [dict(r) for r in rows]
+
+    def mark_or_404(mark_id):
+        m = get_db().execute("SELECT * FROM marks WHERE id = ?", (mark_id,)).fetchone()
+        if m is None:
+            abort(404)
+        return m
+
+    @app.route("/version/<int:version_id>/marks", methods=["GET", "POST"])
+    @login_required(roles=STAFF)
+    def marks(version_id):
+        v = version_row(version_id)
+        if v is None:
+            abort(404)
+        if request.method == "POST":
+            data = request.get_json(force=True)
+            t = float(data.get("t", 0))
+            if v["duration"]:
+                t = min(max(t, 0.0), float(v["duration"]))
+            db = get_db()
+            db.execute("INSERT INTO marks (version_id, t, note, user_id, created, updated) VALUES (?,?,?,?,?,?)",
+                       (version_id, round(t, 2), "", current_user()["id"], now(), now()))
+            db.commit()
+        return {"marks": marks_for(version_id)}
+
+    @app.route("/mark/<int:mark_id>", methods=["POST"])
+    @login_required(roles=STAFF)
+    def update_mark(mark_id):
+        m = mark_or_404(mark_id)
+        data = request.get_json(force=True)
+        db = get_db()
+        if data.get("delete"):
+            db.execute("DELETE FROM marks WHERE id = ?", (mark_id,))
+        else:
+            db.execute("UPDATE marks SET note = ?, updated = ? WHERE id = ?",
+                       (str(data.get("note", ""))[:5000], now(), mark_id))
+        db.commit()
+        return {"marks": marks_for(m["version_id"])}
 
     @app.route("/media/<int:version_id>")
     @login_required()

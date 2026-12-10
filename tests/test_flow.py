@@ -75,6 +75,21 @@ class Flow(unittest.TestCase):
         self.assertIn("thumb inprod", page)
         self.assertIn("v1", page)
 
+        # Revision marks on a version: add, note, list in time order, delete.
+        hdr = {"X-CSRF": "t"}
+        self.assertEqual(mgr.post("/version/3/marks", json={"t": 0.5}).status_code, 400, "needs CSRF")
+        mgr.post("/version/3/marks", json={"t": 0.8}, headers=hdr)
+        marks = mgr.post("/version/3/marks", json={"t": 0.2}, headers=hdr).get_json()["marks"]
+        self.assertEqual([m["t"] for m in marks], [0.2, 0.8])
+        marks = mgr.post(f"/mark/{marks[0]['id']}", json={"note": "cut earlier"}, headers=hdr).get_json()["marks"]
+        self.assertEqual(marks[0]["note"], "cut earlier")
+        marks = mgr.post(f"/mark/{marks[1]['id']}", json={"delete": True}, headers=hdr).get_json()["marks"]
+        self.assertEqual(len(marks), 1)
+        page = mgr.get("/asset/1?v=3").data.decode()
+        self.assertIn("cut earlier", page)
+        self.assertNotIn("Details", page)
+        self.assertEqual(mgr.get("/version/1/marks").get_json()["marks"], [], "marks belong to one version")
+
         # Invite an artist for client 1.
         mgr.post("/team", data={"csrf": "t", "action": "invite", "role": "artist", "client_id": "1"})
         token = re.search(r"/invite/([\w-]+)", mgr.get("/team").data.decode()).group(1)

@@ -1,54 +1,65 @@
 {% extends "base.html" %}
 {% block title %}{{ a.title }}{% endblock %}
 {% block body %}
+{% set vname = 'RAW' if shown.number == 0 else 'v' ~ shown.number %}
 <p><a href="{{ url_for('library', client=a.client_id, tab=a.orientation) }}">← Library ({{ a.client_name }})</a></p>
-<h1>{{ a.title }}</h1>
-{% set latest = versions[-1] %}
-<div class="grid2">
+<h1>{{ a.title }} <span class="tag">{{ vname }}</span></h1>
+<div class="grid2 wide-left">
   <section class="card">
-    <video class="player {{ a.orientation }}" src="{{ url_for('media', version_id=latest.id) }}" controls preload="metadata"></video>
+    <div id="editor" data-version="{{ shown.id }}" data-duration="{{ shown.duration or 0 }}"
+         data-csrf="{{ csrf_token() }}" data-marks-url="{{ url_for('marks', version_id=shown.id) }}"
+         data-mark-url="{{ url_for('update_mark', mark_id=0) }}">
+      <video id="vid" class="player {{ a.orientation }}" src="{{ url_for('media', version_id=shown.id) }}" preload="auto" playsinline></video>
+      <div class="controls">
+        <button id="play" type="button" class="icon" title="Play / pause (space)">▶</button>
+        <span id="clock" class="clock">0:00.0 / 0:00.0</span>
+        <div id="bar" class="bar" title="Click to jump. Hover and press M to mark that spot.">
+          <div id="fill" class="fill"></div>
+          <div id="ghost" class="ghost"><span id="ghosttime"></span></div>
+          <div id="head" class="head"></div>
+        </div>
+        <button id="mute" type="button" class="icon" title="Sound on / off">🔊</button>
+        <button id="mark" type="button" title="Mark the current spot (M)">Mark</button>
+      </div>
+      <p class="muted small">Hover over the timeline and press <kbd>M</kbd> to mark that spot, or press <strong>Mark</strong> to mark where the video is now. <kbd>Space</kbd> plays and pauses.</p>
+    </div>
     <p>
-      <a class="button" href="{{ url_for('new_post', version=latest.id) }}">Make a post with {{ 'RAW' if latest.number == 0 else 'v' ~ latest.number }}</a>
-      <a class="button ghost" href="{{ url_for('save_to_phone', version_id=latest.id) }}">Save to phone</a>
+      <a class="button" href="{{ url_for('new_post', version=shown.id) }}">Make a post with {{ vname }}</a>
+      <a class="button ghost" href="{{ url_for('save_to_phone', version_id=shown.id) }}">Save to phone</a>
     </p>
   </section>
   <section class="card">
     <h2>Version timeline</h2>
     <ol class="timeline">
       {% for v in versions %}
-      <li>
-        <strong>{{ 'RAW' if v.number == 0 else 'v' ~ v.number }}</strong>
+      <li class="{{ 'current' if v.id == shown.id }}">
+        <a href="{{ url_for('asset', asset_id=a.id, v=v.id) }}"><strong>{{ 'RAW' if v.number == 0 else 'v' ~ v.number }}</strong></a>
+        {% if v.id == shown.id %}<span class="tag">showing</span>{% endif %}
+        {% if v.n_marks %}<span class="tag marks-tag">{{ v.n_marks }} mark{{ 's' if v.n_marks != 1 }}</span>{% endif %}
         <span class="muted">{{ to_oslo(v.created) }} · {{ v.uploader }}
           {% if v.width %} · {{ v.width }}×{{ v.height }}{% endif %}
           {% if v.duration %} · {{ '%.0f' % v.duration }} s{% endif %}
           · {{ '%.1f' % (v.size / 1048576) }} MB</span>
         {% if v.note and v.number > 0 %}<div>{{ v.note }}</div>{% endif %}
-        <a href="{{ url_for('media', version_id=v.id) }}" target="_blank">watch</a>
       </li>
       {% endfor %}
     </ol>
     <form method="post" enctype="multipart/form-data">
       <input type="hidden" name="csrf" value="{{ csrf_token() }}">
       <input type="hidden" name="action" value="version">
-      <label>Upload edited version (becomes v{{ latest.number + 1 }}) <input type="file" name="file" accept="video/*" required></label>
+      <label>Upload edited version (becomes v{{ versions[-1].number + 1 }}) <input type="file" name="file" accept="video/*" required></label>
       <label>What changed <input name="note" placeholder="e.g. tighter cut, captions added"></label>
       <button>Add version</button>
     </form>
   </section>
 </div>
+
 <section class="card">
-  <h2>Details</h2>
-  <form method="post" class="row">
-    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-    <input type="hidden" name="action" value="details">
-    <label>Title <input name="title" value="{{ a.title }}"></label>
-    <label>Tags <input name="tags" value="{{ a.tags }}"></label>
-    <button>Save</button>
-  </form>
-  <form method="post" onsubmit="return confirm('Archive this video? Posts that use it keep their exact file.')">
-    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-    <input type="hidden" name="action" value="archive">
-    <button class="link danger">Archive video</button>
-  </form>
+  <h2>Revision marks <span class="muted">on {{ vname }}</span> <span id="markcount" class="tag"></span></h2>
+  <ol id="marklist" class="marklist"></ol>
+  <p id="nomarks" class="muted">No marks yet. Mark a spot on the timeline to add a revision note.</p>
 </section>
+
+<script id="marks-data" type="application/json">{{ marks|tojson }}</script>
+<script src="{{ url_for('static', filename='marks.js') }}"></script>
 {% endblock %}
