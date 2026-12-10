@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% block title %}{{ 'Edit post' if post else 'New post' }}{% endblock %}
+{% block title %}{{ 'Edit post' if post else 'Post' }}{% endblock %}
 {% block body %}
-<h1>{{ 'Edit post' if post else 'New post' }}</h1>
+<h1>{{ 'Edit post' if post else 'Post' }}</h1>
 {% if post and post.status in ('in_review', 'approved', 'changes_requested') %}
 <div class="flash warn">This post has been sent for review. Saving a change makes the review outdated, and it must be approved again.</div>
 {% endif %}

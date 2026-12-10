@@ -16,8 +16,8 @@
       {% if cur_client %}
         <span class="client-name">{{ cur_client.name }}</span>
         <a href="{{ url_for('library', client=cur_client.id) }}" class="{{ 'on' if request.endpoint in ('library', 'asset') }}">Library</a>
-        <a href="{{ url_for('posts', client=cur_client.id) }}" class="{{ 'on' if request.endpoint in ('posts', 'post', 'edit_post') }}">Posts</a>
-        <a href="{{ url_for('new_post', client=cur_client.id) }}" class="{{ 'on' if request.endpoint == 'new_post' }}">New post</a>
+        <a href="{{ url_for('posts', client=cur_client.id) }}" class="{{ 'on' if request.endpoint in ('posts', 'post', 'edit_post') }}">Schedule</a>
+        <a href="{{ url_for('new_post', client=cur_client.id) }}" class="{{ 'on' if request.endpoint == 'new_post' }}">Post</a>
       {% endif %}
     {% else %}
       <a href="{{ url_for('posts') }}">For review</a>

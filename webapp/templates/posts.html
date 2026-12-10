@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% block title %}Posts{% endblock %}
+{% block title %}Schedule{% endblock %}
 {% block body %}
-<h1>{{ 'Posts' if g.user.role != 'artist' else 'Posts for your review' }}</h1>
+<h1>{{ 'Schedule' if g.user.role != 'artist' else 'Posts for your review' }}</h1>
 {% if g.user.role != 'artist' %}
 <form class="filters" method="get">
   {% if cur_client %}<input type="hidden" name="client" value="{{ cur_client.id }}">{% endif %}
