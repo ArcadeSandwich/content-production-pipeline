@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Notifications{% endblock %}
+{% block body %}
+<h1>Notifications</h1>
+{% if unread %}
+<form method="post" action="{{ url_for('read_all') }}">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="ghost">Mark all as read</button></form>
+{% endif %}
+<section class="card">
+  {% for n in rows %}
+  <a class="postrow {{ 'unread' if not n.read }}" href="{{ url_for('open_notification', nid=n.id) }}">
+    <span class="what">{{ n.text }}</span>
+    <span class="muted small">{{ to_oslo(n.created) }}</span>
+  </a>
+  {% else %}<p class="muted">No notifications yet. You'll get one when a post is sent to you, approved, commented on or published.</p>{% endfor %}
+</section>
+{% endblock %}

@@ -57,3 +57,29 @@ REPORT sent to Main PC on 2026-12-09.
 - The sign-in code is kept. `python -m webapp --require-login` turns it back on. The automatic tests run with sign-in on, plus one test for the test mode.
 - **Must be switched back on before real clients or real files go in.** While it is off, anyone who can open the link has full manager rights. Today that is only the Admin's own Tailscale devices.
 - The same day, also: clients and Team moved to a left sidebar; one-button upload; the Prototype 1 / Prototype 2 pill; Prototype 2 (the fork's spec prototype) is hosted at :8443.
+
+## 2026-12-11: Prototype 3 (combined), for the Admin to compare
+- The Admin asked for Prototype 2 to be reviewed by two subagents, then for both prototypes to be combined into a Prototype 3.
+- The reviews found:
+  - Prototype 1 is better at video work: shapes, versions, revision marks, per-platform settings and save-to-phone.
+  - Prototype 2 is better at running the agency: a home dashboard, campaigns, notifications, a history log, rights checks and version compare.
+  - Prototype 2 has some bugs. Among them: opening the publishing packet changes data, media links expire after 5 minutes, and old "unsent" versions pile up.
+- Prototype 3 is in `prototype3/`, with its own data in `prototype3/instance`. It starts from Prototype 1 and adds, written fresh:
+  - Home: needs your attention, waiting for the artist, coming up this week, client cards and latest activity.
+  - Campaigns.
+  - Schedule as a List or a month Calendar, with a campaign filter.
+  - The notification bell.
+  - An Activity log, written in sentences.
+  - Rights on each video (Not checked / OK to use / Don't use, plus a "not before" date). Publishing is blocked until the rights are OK.
+  - "What changed" on a post, with crossed-out and highlighted words.
+  - The artist gets a simple "To review / All posts" menu.
+- Menu:
+  - Home
+  - Clients: each client opens Library, Schedule and Campaigns
+  - + Add client
+  - Agency: Team, Activity
+  - Top bar: "+ Post", the bell and "Acting as".
+- Left out on purpose:
+  - Tasks, publishing packets and held handoffs (heavy for little value now).
+  - Per-client team memberships with an approver tick (a bigger data change; worth doing before real clients).
+- Demo data: `python -m prototype3.demo`. Shared at https://mika-pc.tailc872f1.ts.net:10000 (tailnet only).

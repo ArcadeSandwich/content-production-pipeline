@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}{{ k.name }}{% endblock %}
+{% block body %}
+<p><a href="{{ url_for('campaigns') }}">← Campaigns</a></p>
+<h1>{{ k.name }}</h1>
+<div class="grid2">
+  <section class="card">
+    <h2>Posts in this campaign</h2>
+    {% for p in posts %}
+    <a class="postrow" href="{{ url_for('post', post_id=p.id) }}">
+      <span class="when">{{ to_oslo(p.publish_at) or 'No time set' }}</span>
+      <span class="what"><strong>{{ p.title }}</strong></span>
+      <span class="status s-{{ p.status }}">{{ STATUS_LABEL[p.status] }}</span>
+    </a>
+    {% else %}<p class="muted">No posts yet.</p>{% endfor %}
+    <p><a class="button" href="{{ url_for('new_post', campaign=k.id) }}">+ Post in this campaign</a>
+       <a class="button ghost" href="{{ url_for('posts', campaign=k.id, view='calendar') }}">See on the calendar</a></p>
+  </section>
+  <section class="card">
+    <h2>Brief</h2>
+    <form method="post">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <label>Name <input name="name" value="{{ k.name }}"></label>
+      <div class="grid2">
+        <label>Starts <input type="date" name="starts" value="{{ k.starts or '' }}"></label>
+        <label>Ends <input type="date" name="ends" value="{{ k.ends or '' }}"></label>
+      </div>
+      <label>Brief <textarea name="brief" rows="6">{{ k.brief }}</textarea></label>
+      <button>Save</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

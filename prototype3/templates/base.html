@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Content pipeline{% endblock %}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+{% set user = g.user %}
+{% set ep = request.endpoint %}
+<header class="top">
+  <a class="brand" href="{{ url_for('home') }}">Content pipeline <span class="tag">prototype 3</span></a>
+  {% if user %}
+  <nav class="crumbs">
+    {% if in_client and cur_client %}
+      <span>{{ cur_client.name }}</span>
+    {% endif %}
+  </nav>
+  {% if user.role in ('manager', 'editor') %}
+    <a class="button newpost" href="{{ url_for('new_post', client=cur_client.id) if in_client and cur_client else url_for('new_post') }}">+ Post</a>
+  {% endif %}
+  <a class="bell {{ 'on' if ep == 'notifications' }}" href="{{ url_for('notifications') }}" title="Notifications">
+    &#128276;{% if unread %}<span class="badge">{{ unread }}</span>{% endif %}</a>
+  {% if test_mode %}
+  <form method="post" action="{{ url_for('act_as') }}" class="who" title="Test mode: no sign-in. Pick who you are acting as.">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <select name="user_id" onchange="this.form.submit()">
+      {% for u in act_users %}<option value="{{ u.id }}" {{ 'selected' if u.id == user.id }}>Acting as {{ u.name }} · {{ u.role }}{% if u.client_name %} ({{ u.client_name }}){% endif %}</option>{% endfor %}
+    </select>
+  </form>
+  {% else %}
+  <form method="post" action="{{ url_for('logout') }}" class="who">
+    <span>{{ user.name }} · {{ user.role }}</span>
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <button class="link">Log out</button>
+  </form>
+  {% endif %}
+  {% endif %}
+</header>
+<div class="layout {{ 'with-side' if user }}">
+  {% if user %}
+  <aside class="side">
+    {% if user.role in ('manager', 'editor') %}
+      <a href="{{ url_for('home') }}" class="{{ 'on' if ep == 'home' }}">Home</a>
+
+      <h3>Clients</h3>
+      {% for c in side_clients %}
+        {% set open = in_client and cur_client and c.id == cur_client.id %}
+        <a href="{{ url_for('library', client=c.id) }}" class="client {{ 'open' if open }}">{{ c.name }}</a>
+        {% if open %}
+        <div class="sub">
+          <a href="{{ url_for('library', client=c.id) }}" class="{{ 'on' if ep in ('library', 'asset') }}">Library</a>
+          <a href="{{ url_for('posts', client=c.id) }}" class="{{ 'on' if ep in ('posts', 'post', 'edit_post', 'new_post') }}">Schedule</a>
+          <a href="{{ url_for('campaigns', client=c.id) }}" class="{{ 'on' if ep in ('campaigns', 'campaign') }}">Campaigns</a>
+        </div>
+        {% endif %}
+      {% else %}
+        <p class="muted small">No clients yet.</p>
+      {% endfor %}
+      {% if user.role == 'manager' %}
+        <a href="{{ url_for('team') }}#clients" class="add">+ Add client</a>
+
+        <h3>Agency</h3>
+        <a href="{{ url_for('team') }}" class="{{ 'on' if ep == 'team' }}">Team</a>
+        <a href="{{ url_for('activity') }}" class="{{ 'on' if ep == 'activity' }}">Activity</a>
+      {% endif %}
+    {% else %}
+      <a href="{{ url_for('home') }}" class="{{ 'on' if ep == 'home' }}">To review</a>
+      <a href="{{ url_for('posts') }}" class="{{ 'on' if ep in ('posts', 'post') }}">All posts</a>
+    {% endif %}
+  </aside>
+  {% endif %}
+  <main>
+    {% for msg in get_flashed_messages() %}<div class="flash">{{ msg }}</div>{% endfor %}
+    {% block body %}{% endblock %}
+  </main>
+</div>
+<div id="protoswap" style="position:fixed;right:14px;bottom:14px;z-index:50;display:flex;gap:2px;padding:3px;background:#7c3aed;border-radius:99px;font:600 14px system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.25)"><a id="proto1" href="#" style="display:inline-block;padding:7px 14px;border-radius:99px;text-decoration:none;color:#fff;">Prototype 1</a><a id="proto2" href="#" style="display:inline-block;padding:7px 14px;border-radius:99px;text-decoration:none;color:#fff;">Prototype 2</a><a id="proto3" href="#" style="display:inline-block;padding:7px 14px;border-radius:99px;text-decoration:none;background:#fff;color:#7c3aed;">Prototype 3</a></div>
+<script>(function(){var h=location.hostname,ts=h.endsWith('.ts.net');
+document.getElementById('proto1').href=ts?'https://'+h+'/':'http://'+h+':8080/';
+document.getElementById('proto2').href=ts?'https://'+h+':8443/':'http://'+h+':8090/';
+document.getElementById('proto3').href=ts?'https://'+h+':10000/':'http://'+h+':8100/';})();</script>
+</body>
+</html>

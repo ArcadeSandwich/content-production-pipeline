@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}To review{% endblock %}
+{% block body %}
+<h1>Hi {{ g.user.name }}</h1>
+<section class="card">
+  <h2>Waiting for your approval</h2>
+  {% for p in to_review %}
+  <a class="postrow" href="{{ url_for('post', post_id=p.id) }}">
+    <span class="what"><strong>{{ p.title }}</strong><br><span class="note">Open it to watch, then approve or ask for changes.</span></span>
+    <span class="status s-{{ p.status }}">{{ STATUS_LABEL[p.status] }}</span>
+  </a>
+  {% else %}<p class="muted">Nothing is waiting for you. You'll get a notification when something is.</p>{% endfor %}
+</section>
+{% if earlier %}
+<section class="card">
+  <h2>Earlier posts</h2>
+  {% for p in earlier %}
+  <a class="postrow" href="{{ url_for('post', post_id=p.id) }}">
+    <span class="when">{{ to_oslo(p.publish_at) or 'No time set' }}</span>
+    <span class="what"><strong>{{ p.title }}</strong></span>
+    <span class="status s-{{ p.status }}">{{ STATUS_LABEL[p.status] }}</span>
+  </a>
+  {% endfor %}
+</section>
+{% endif %}
+{% endblock %}

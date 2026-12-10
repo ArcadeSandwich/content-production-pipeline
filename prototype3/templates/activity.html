@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Activity{% endblock %}
+{% block body %}
+<h1>Activity</h1>
+<p class="muted">Who did what, newest first. Only managers see this page.</p>
+<form class="filters" method="get">
+  <select name="only" onchange="this.form.submit()">
+    <option value="">All clients</option>
+    {% for c in clients %}<option value="{{ c.id }}" {{ 'selected' if c.id == only }}>{{ c.name }}</option>{% endfor %}
+  </select>
+</form>
+<section class="card">
+  <ul class="feed">
+    {% for a in rows %}
+    <li>{% if a.link %}<a href="{{ a.link }}">{% endif %}<strong>{{ a.name or 'Someone' }}</strong> {{ a.text }}{% if a.link %}</a>{% endif %}
+      <span class="muted small">{% if a.client_name %}{{ a.client_name }} · {% endif %}{{ to_oslo(a.created) }}</span></li>
+    {% else %}<li class="muted">Nothing yet.</li>{% endfor %}
+  </ul>
+</section>
+{% endblock %}

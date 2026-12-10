@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Campaigns{% endblock %}
+{% block body %}
+<h1>Campaigns</h1>
+<p class="muted">A campaign groups the posts for one release: a single, a tour, a launch.</p>
+<div class="cards">
+  {% for k in campaigns %}
+  <a class="ccard" href="{{ url_for('campaign', campaign_id=k.id) }}">
+    <strong>{{ k.name }}</strong>
+    <span class="muted">{{ k.starts or '?' }} → {{ k.ends or '?' }}</span>
+    <span>{{ k.n_posts }} post{{ '' if k.n_posts == 1 else 's' }} · {{ k.n_published }} published · {{ k.n_review }} waiting</span>
+  </a>
+  {% else %}<p class="muted">No campaigns yet.</p>{% endfor %}
+</div>
+<details class="card">
+  <summary><strong>+ New campaign</strong></summary>
+  <form method="post">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label>Name <input name="name" required placeholder="e.g. Spring single"></label>
+    <div class="grid2">
+      <label>Starts <input type="date" name="starts"></label>
+      <label>Ends <input type="date" name="ends"></label>
+    </div>
+    <label>Brief <textarea name="brief" rows="3" placeholder="What is the release, key dates, tone, what to avoid"></textarea></label>
+    <button>Create campaign</button>
+  </form>
+</details>
+{% endblock %}

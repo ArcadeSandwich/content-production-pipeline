@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Home{% endblock %}
+{% block body %}
+<h1>Home</h1>
+<p class="muted">Everything across all clients. Times are Oslo time.</p>
+
+{% macro postline(p, note=None, kind='') %}
+<a class="postrow {{ kind }}" href="{{ url_for('post', post_id=p.id) }}">
+  <span class="what"><strong>{{ p.title }}</strong> <span class="muted">· {{ p.client_name }}</span>
+    {% if note %}<br><span class="note">{{ note }}</span>{% endif %}</span>
+  <span class="status s-{{ p.status }}">{{ STATUS_LABEL[p.status] }}</span>
+</a>
+{% endmacro %}
+
+<div class="grid2">
+  <section class="card">
+    <h2>Needs your attention</h2>
+    {% for p, note, kind in attention %}{{ postline(p, note, 'k-' ~ kind) }}
+    {% else %}<p class="muted">Nothing needs you right now.</p>{% endfor %}
+  </section>
+  <section class="card">
+    <h2>Waiting for the artist</h2>
+    {% for p in waiting %}{{ postline(p, 'Sent ' ~ to_oslo(p.updated)) }}
+    {% else %}<p class="muted">No posts are waiting for approval.</p>{% endfor %}
+  </section>
+</div>
+
+<section class="card">
+  <h2>Coming up this week</h2>
+  <div class="week">
+    {% for d in days %}
+    <div class="day {{ 'today' if loop.first }}">
+      <div class="dname">{{ 'Today' if loop.first else d.strftime('%a %d') }}</div>
+      {% for p in week[d] %}
+        <a class="chip s-{{ p.status }}" href="{{ url_for('post', post_id=p.id) }}" title="{{ STATUS_LABEL[p.status] }}">
+          <b>{{ oslo_time(p.publish_at) }}</b> {{ p.title }}<span class="muted"> · {{ p.client_name }}</span></a>
+      {% else %}<span class="muted small">–</span>{% endfor %}
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+<h2 class="section">Clients</h2>
+<div class="cards">
+  {% for k in cards %}
+  <a class="ccard" href="{{ url_for('library', client=k.c.id) }}">
+    <strong>{{ k.c.name }}</strong>
+    <span>{{ k.videos }} video{{ '' if k.videos == 1 else 's' }}</span>
+    <span>{{ k.review }} waiting for approval</span>
+    <span class="muted">{% if k.next %}Next: {{ k.next.title }}, {{ to_oslo(k.next.publish_at) }}{% else %}Nothing scheduled{% endif %}</span>
+  </a>
+  {% endfor %}
+</div>
+
+{% if recent %}
+<section class="card">
+  <h2>Latest activity</h2>
+  <ul class="feed">
+    {% for a in recent %}
+    <li>{% if a.link %}<a href="{{ a.link }}">{% endif %}<strong>{{ a.name or 'Someone' }}</strong> {{ a.text }}{% if a.link %}</a>{% endif %}
+      <span class="muted small">{{ to_oslo(a.created) }}</span></li>
+    {% endfor %}
+  </ul>
+  {% if g.user.role == 'manager' %}<p><a href="{{ url_for('activity') }}">See all activity →</a></p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}
