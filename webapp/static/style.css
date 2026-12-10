@@ -90,3 +90,13 @@ button.icon { background:#111827; width:38px; padding:8px 0; text-align:center; 
 .marklist .mbox { padding:0 10px 10px; }
 .marklist .mbox textarea { margin-bottom:6px; }
 .marklist .mbox .status { margin-left:8px; }
+
+/* ---------- library: upload button and drop zone ---------- */
+.tabrow { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin:12px 0; }
+.tabrow .tabs { margin:0; }
+.upbtn { margin:0; font-weight:600; }
+.dropzone { display:none; position:fixed; inset:12px; border:3px dashed var(--accent); border-radius:16px;
+            background:rgba(37,99,235,.08); color:var(--accent); font-size:1.4rem; font-weight:600;
+            align-items:center; justify-content:center; pointer-events:none; z-index:10; }
+.dropzone.on { display:flex; }
+.upbtn input[type=file], [hidden] { display:none !important; }

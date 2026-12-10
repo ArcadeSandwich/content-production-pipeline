@@ -49,8 +49,9 @@ class Flow(unittest.TestCase):
         return c
 
     def upload(self, c, name, title):
-        data = {"csrf": "t", "client_id": "1", "title": title, "orientation": "auto",
-                "file": (io.BytesIO((self.tmp / name).read_bytes()), name)}
+        # The file name becomes the title; the shape is detected.
+        data = {"csrf": "t", "client_id": "1", "fallback": "horizontal",
+                "file": (io.BytesIO((self.tmp / name).read_bytes()), f"{title}.mp4")}
         return c.post("/library/upload", data=data, content_type="multipart/form-data")
 
     def test_full_workflow(self):
@@ -66,6 +67,7 @@ class Flow(unittest.TestCase):
         self.assertIn(b"Wide clip", mgr.get("/library?client=1&tab=horizontal").data)
         self.assertNotIn(b"Wide clip", mgr.get("/library?client=1&tab=vertical").data)
         self.assertIn(b"Tall clip", mgr.get("/library?client=1&tab=vertical").data)
+        self.assertNotIn(b"Tags", mgr.get("/library?client=1").data, "upload form is just a button")
 
         # New version -> in production (green outline), listed first.
         mgr.post("/asset/1", data={"csrf": "t", "action": "version", "note": "tighter cut",
@@ -169,6 +171,16 @@ class Flow(unittest.TestCase):
 
         # Posts list shows the post in Oslo time.
         self.assertIn("24 Dec 2026 18:00", mgr.get("/posts").data.decode())
+
+
+    def test_multi_upload_sorts_by_shape(self):
+        mgr = self.client_for("admin@local", self.admin_pw)
+        files = [(io.BytesIO((self.tmp / n).read_bytes()), f"multi-{n}") for n in ("wide.mp4", "tall.mp4")]
+        r = mgr.post("/library/upload", data={"csrf": "t", "client_id": "1", "fallback": "horizontal", "file": files},
+                     content_type="multipart/form-data", follow_redirects=True)
+        self.assertIn("Uploaded 2 videos as RAW: 1 horizontal, 1 vertical", r.data.decode())
+        self.assertIn(b"multi-wide", mgr.get("/library?client=1&tab=horizontal").data)
+        self.assertIn(b"multi-tall", mgr.get("/library?client=1&tab=vertical").data)
 
 
 if __name__ == "__main__":

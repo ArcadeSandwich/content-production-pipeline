@@ -300,31 +300,39 @@ def register_routes(app):
     @login_required(roles=STAFF)
     def upload_asset():
         db = get_db()
-        f = request.files.get("file")
+        files = [f for f in request.files.getlist("file") if f and f.filename]
         client_id = request.form.get("client_id", type=int)
-        title = request.form.get("title", "").strip()
-        if not f or not f.filename or not client_id:
-            flash("Choose a client and a video file.")
+        fallback = request.form.get("fallback", "horizontal")
+        if not files or not client_id:
+            flash("Choose a video file.")
             return redirect(url_for("library"))
-        sha, size, path = store_upload(f, app.config["MEDIA_DIR"])
-        info = probe(path) or {}
-        orientation = request.form.get("orientation", "auto")
-        if orientation == "auto":
-            if not info:
-                flash("Could not read the video's shape. Choose horizontal or vertical and upload again.")
-                return redirect(url_for("library", client=client_id))
-            orientation = "vertical" if info["height"] > info["width"] else "horizontal"
-        cur = db.execute(
-            "INSERT INTO assets (client_id, title, tags, orientation, created_by, created) VALUES (?,?,?,?,?,?)",
-            (client_id, title or Path(f.filename).stem, request.form.get("tags", "").strip(),
-             orientation, current_user()["id"], now()))
-        db.execute(
-            """INSERT INTO versions (asset_id, number, sha256, filename, size, width, height, duration,
-                                     note, uploaded_by, created) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
-            (cur.lastrowid, 0, sha, f.filename, size, info.get("width"), info.get("height"),
-             info.get("duration"), "RAW", current_user()["id"], now()))
+        landed = {"horizontal": 0, "vertical": 0}
+        unknown = []
+        for f in files:
+            sha, size, path = store_upload(f, app.config["MEDIA_DIR"])
+            info = probe(path) or {}
+            if info:
+                orientation = "vertical" if info["height"] > info["width"] else "horizontal"
+            else:
+                orientation = fallback if fallback in landed else "horizontal"
+                unknown.append(f.filename)
+            landed[orientation] += 1
+            cur = db.execute(
+                "INSERT INTO assets (client_id, title, orientation, created_by, created) VALUES (?,?,?,?,?)",
+                (client_id, Path(f.filename).stem, orientation, current_user()["id"], now()))
+            db.execute(
+                """INSERT INTO versions (asset_id, number, sha256, filename, size, width, height, duration,
+                                         note, uploaded_by, created) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+                (cur.lastrowid, 0, sha, f.filename, size, info.get("width"), info.get("height"),
+                 info.get("duration"), "RAW", current_user()["id"], now()))
         db.commit()
-        return redirect(url_for("asset", asset_id=cur.lastrowid))
+        parts = [f"{n} {o}" for o, n in landed.items() if n]
+        flash(f"Uploaded {len(files)} video{'s' if len(files) > 1 else ''} as RAW: {', '.join(parts)}.")
+        if unknown:
+            flash(f"Couldn't read the shape of {', '.join(unknown)}, so it was put under {fallback}.")
+        tab = "vertical" if landed["vertical"] and not landed["horizontal"] else (
+            "horizontal" if landed["horizontal"] and not landed["vertical"] else fallback)
+        return redirect(url_for("library", client=client_id, tab=tab))
 
     @app.route("/asset/<int:asset_id>", methods=["GET", "POST"])
     @login_required(roles=STAFF)

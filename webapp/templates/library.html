@@ -10,10 +10,20 @@
   <input name="q" value="{{ q }}" placeholder="Search title or tags">
   <button>Search</button>
 </form>
-<nav class="tabs">
-  <a class="{{ 'on' if tab == 'horizontal' }}" href="{{ url_for('library', client=client_id, tab='horizontal') }}">Horizontal 16:9</a>
-  <a class="{{ 'on' if tab == 'vertical' }}" href="{{ url_for('library', client=client_id, tab='vertical') }}">Vertical 9:16</a>
-</nav>
+<div class="tabrow">
+  <nav class="tabs">
+    <a class="{{ 'on' if tab == 'horizontal' }}" href="{{ url_for('library', client=client_id, tab='horizontal') }}">Horizontal 16:9</a>
+    <a class="{{ 'on' if tab == 'vertical' }}" href="{{ url_for('library', client=client_id, tab='vertical') }}">Vertical 9:16</a>
+  </nav>
+  <form id="upform" method="post" action="{{ url_for('upload_asset') }}" enctype="multipart/form-data">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="client_id" value="{{ client_id }}">
+    <input type="hidden" name="fallback" value="{{ tab }}">
+    <label class="button upbtn">Upload videos
+      <input id="upfile" type="file" name="file" accept="video/*" multiple hidden></label>
+    <span id="upmsg" class="muted small"></span>
+  </form>
+</div>
 
 <div class="thumbs">
   {% for a in assets %}
@@ -27,23 +37,20 @@
   {% endfor %}
 </div>
 
-<section class="card">
-  <h2>Upload a new video (saved as RAW)</h2>
-  <form method="post" action="{{ url_for('upload_asset') }}" enctype="multipart/form-data">
-    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-    <input type="hidden" name="client_id" value="{{ client_id }}">
-    <label>Video file <input type="file" name="file" accept="video/*" required></label>
-    <label>Title <input name="title" placeholder="Defaults to the file name"></label>
-    <label>Tags <input name="tags" placeholder="e.g. funny, minecraft"></label>
-    <label>Shape
-      <select name="orientation">
-        <option value="auto">Detect automatically</option>
-        <option value="horizontal">Horizontal 16:9</option>
-        <option value="vertical">Vertical 9:16</option>
-      </select>
-    </label>
-    <button>Upload</button>
-  </form>
-  <p class="muted">Green outline = being worked on (has an edited version). Videos in production are listed first, newest edit on top.</p>
-</section>
+<div id="dropzone" class="dropzone">Drop video files here to upload</div>
+<script>
+// Upload starts as soon as files are picked or dropped. Each file becomes a RAW video;
+// its shape (horizontal/vertical) is detected and it lands in the right tab.
+(function () {
+  const form = document.getElementById('upform'), input = document.getElementById('upfile');
+  const msg = document.getElementById('upmsg'), zone = document.getElementById('dropzone');
+  const go = () => { if (!input.files.length) return;
+    msg.textContent = `Uploading ${input.files.length} file${input.files.length > 1 ? 's' : ''}…`; form.submit(); };
+  input.addEventListener('change', go);
+  document.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('on'); });
+  document.addEventListener('dragleave', e => { if (!e.relatedTarget) zone.classList.remove('on'); });
+  document.addEventListener('drop', e => { e.preventDefault(); zone.classList.remove('on');
+    if (e.dataTransfer.files.length) { input.files = e.dataTransfer.files; go(); } });
+})();
+</script>
 {% endblock %}
