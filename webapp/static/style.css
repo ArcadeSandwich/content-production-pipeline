@@ -100,3 +100,22 @@ button.icon { background:#111827; width:38px; padding:8px 0; text-align:center; 
             align-items:center; justify-content:center; pointer-events:none; z-index:10; }
 .dropzone.on { display:flex; }
 .upbtn input[type=file], [hidden] { display:none !important; }
+
+/* ---------- left sidebar: clients and workspace ---------- */
+.layout.with-side { display:flex; align-items:flex-start; }
+.layout.with-side main { flex:1; min-width:0; margin:0; }
+.side { width:210px; flex-shrink:0; position:sticky; top:0; min-height:calc(100vh - 48px); padding:16px 10px;
+        background:#fff; border-right:1px solid var(--line); }
+.side h3 { font-size:.72rem; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:14px 8px 6px; }
+.side h3:first-child { margin-top:0; }
+.side a { display:block; padding:7px 10px; border-radius:6px; color:var(--ink); text-decoration:none; }
+.side a:hover { background:#f3f4f6; }
+.side a.on { background:#111827; color:#fff; font-weight:600; }
+.top nav a.on { color:#fff; font-weight:600; border-bottom:2px solid #60a5fa; padding-bottom:2px; }
+.client-name { color:#fff; font-weight:600; margin-right:18px; padding-right:18px; border-right:1px solid #374151; }
+@media (max-width:760px) {
+  .layout.with-side { display:block; }
+  .side { width:auto; min-height:0; position:static; border-right:0; border-bottom:1px solid var(--line);
+          display:flex; flex-wrap:wrap; gap:4px; align-items:center; }
+  .side h3 { margin:0 8px; }
+}

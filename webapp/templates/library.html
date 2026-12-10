@@ -3,9 +3,7 @@
 {% block body %}
 <h1>Media library</h1>
 <form class="filters" method="get">
-  <select name="client" onchange="this.form.submit()">
-    {% for c in clients %}<option value="{{ c.id }}" {{ 'selected' if c.id == client_id }}>{{ c.name }}</option>{% endfor %}
-  </select>
+  <input type="hidden" name="client" value="{{ client_id }}">
   <input type="hidden" name="tab" value="{{ tab }}">
   <input name="q" value="{{ q }}" placeholder="Search title or tags">
   <button>Search</button>

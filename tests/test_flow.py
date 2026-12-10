@@ -28,10 +28,13 @@ class Flow(unittest.TestCase):
         cls.tmp = Path(tempfile.mkdtemp())
         make_video(cls.tmp / "wide.mp4", 320, 180)
         make_video(cls.tmp / "tall.mp4", 180, 320)
-        cls.app = create_app(cls.tmp / "instance")
-        cls.app.config["TESTING"] = True
-        text = (cls.tmp / "instance" / "first-login.txt").read_text()
-        cls.admin_pw = re.search(r"Password: (\S+)", text).group(1)
+
+    def setUp(self):
+        # Each test gets its own empty app, so ids don't depend on test order.
+        inst = Path(tempfile.mkdtemp(dir=self.tmp)) / "instance"
+        self.app = create_app(inst)
+        self.app.config["TESTING"] = True
+        self.admin_pw = re.search(r"Password: (\S+)", (inst / "first-login.txt").read_text()).group(1)
 
     @classmethod
     def tearDownClass(cls):
@@ -181,6 +184,28 @@ class Flow(unittest.TestCase):
         self.assertIn("Uploaded 2 videos as RAW: 1 horizontal, 1 vertical", r.data.decode())
         self.assertIn(b"multi-wide", mgr.get("/library?client=1&tab=horizontal").data)
         self.assertIn(b"multi-tall", mgr.get("/library?client=1&tab=vertical").data)
+
+
+    def test_clients_are_separate_workspaces(self):
+        mgr = self.client_for("admin@local", self.admin_pw)
+        mgr.post("/team", data={"csrf": "t", "action": "client", "name": "Client Two"})
+        with self.app.app_context():
+            from webapp.db import get_db
+            two = get_db().execute("SELECT id FROM clients WHERE name = 'Client Two'").fetchone()["id"]
+        r = mgr.post("/library/upload", data={"csrf": "t", "client_id": str(two), "fallback": "horizontal",
+                     "file": (io.BytesIO((self.tmp / "wide.mp4").read_bytes()), "only-two.mp4")},
+                     content_type="multipart/form-data")
+        self.assertEqual(r.status_code, 302)
+        page2 = mgr.get(f"/library?client={two}").data.decode()
+        self.assertIn("only-two", page2)
+        self.assertIn('class="side"', page2)
+        self.assertIn("Client Two", page2)
+        # The library remembers the client; client 1 doesn't show client 2's video.
+        self.assertIn("only-two", mgr.get("/library").data.decode())
+        self.assertNotIn("only-two", mgr.get("/library?client=1").data.decode())
+        # New post only offers the current client's videos.
+        self.assertNotIn("only-two", mgr.get("/post/new?client=1").data.decode())
+        self.assertIn("only-two", mgr.get(f"/post/new?client={two}").data.decode())
 
 
 if __name__ == "__main__":

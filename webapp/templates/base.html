@@ -13,11 +13,15 @@
   {% if user %}
   <nav>
     {% if user.role in ('manager', 'editor') %}
-      <a href="{{ url_for('library') }}">Library</a>
-      <a href="{{ url_for('new_post') }}">New post</a>
+      {% if cur_client %}
+        <span class="client-name">{{ cur_client.name }}</span>
+        <a href="{{ url_for('library', client=cur_client.id) }}" class="{{ 'on' if request.endpoint in ('library', 'asset') }}">Library</a>
+        <a href="{{ url_for('posts', client=cur_client.id) }}" class="{{ 'on' if request.endpoint in ('posts', 'post', 'edit_post') }}">Posts</a>
+        <a href="{{ url_for('new_post', client=cur_client.id) }}" class="{{ 'on' if request.endpoint == 'new_post' }}">New post</a>
+      {% endif %}
+    {% else %}
+      <a href="{{ url_for('posts') }}">For review</a>
     {% endif %}
-    <a href="{{ url_for('posts') }}">{{ 'Posts' if user.role != 'artist' else 'For review' }}</a>
-    {% if user.role == 'manager' %}<a href="{{ url_for('team') }}">Team</a>{% endif %}
   </nav>
   <form method="post" action="{{ url_for('logout') }}" class="who">
     <span>{{ user.name }} · {{ user.role }}</span>
@@ -26,9 +30,26 @@
   </form>
   {% endif %}
 </header>
-<main>
-  {% for msg in get_flashed_messages() %}<div class="flash">{{ msg }}</div>{% endfor %}
-  {% block body %}{% endblock %}
-</main>
+<div class="layout {{ 'with-side' if side_clients is defined }}">
+  {% if side_clients is defined %}
+  <aside class="side">
+    <h3>Clients</h3>
+    {% for c in side_clients %}
+      <a href="{{ url_for('library', client=c.id) }}"
+         class="{{ 'on' if cur_client and c.id == cur_client.id and request.endpoint != 'team' }}">{{ c.name }}</a>
+    {% else %}
+      <p class="muted small">No clients yet.</p>
+    {% endfor %}
+    {% if user.role == 'manager' %}
+      <h3>Workspace</h3>
+      <a href="{{ url_for('team') }}" class="{{ 'on' if request.endpoint == 'team' }}">Team</a>
+    {% endif %}
+  </aside>
+  {% endif %}
+  <main>
+    {% for msg in get_flashed_messages() %}<div class="flash">{{ msg }}</div>{% endfor %}
+    {% block body %}{% endblock %}
+  </main>
+</div>
 </body>
 </html>

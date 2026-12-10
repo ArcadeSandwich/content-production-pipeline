@@ -162,7 +162,33 @@ def version_row(version_id):
         (version_id,)).fetchone()
 
 
+def use_client(client_id=None):
+    """Set the client the staff member is working in.
+
+    Order: an explicit id (e.g. the post's own client), ?client= in the URL,
+    the last client used in this session, the first client. Returns the id or None.
+    """
+    db = get_db()
+    cid = client_id or request.args.get("client", type=int) or session.get("client")
+    if cid is None or db.execute("SELECT 1 FROM clients WHERE id = ?", (cid,)).fetchone() is None:
+        row = db.execute("SELECT id FROM clients ORDER BY name LIMIT 1").fetchone()
+        cid = row["id"] if row else None
+    session["client"] = cid
+    g.client_id = cid
+    return cid
+
+
 def register_routes(app):
+
+    @app.context_processor
+    def sidebar():
+        user = current_user()
+        if not user or not is_staff(user):
+            return {}
+        clients = get_db().execute("SELECT id, name FROM clients ORDER BY name").fetchall()
+        cid = g.get("client_id") or session.get("client")
+        current = next((c for c in clients if c["id"] == cid), None)
+        return {"side_clients": clients, "cur_client": current}
 
     @app.before_request
     def check_csrf():
@@ -275,8 +301,7 @@ def register_routes(app):
     @login_required(roles=STAFF)
     def library():
         db = get_db()
-        clients = db.execute("SELECT * FROM clients ORDER BY name").fetchall()
-        client_id = request.args.get("client", type=int) or (clients[0]["id"] if clients else None)
+        client_id = use_client()
         tab = request.args.get("tab", "horizontal")
         q = request.args.get("q", "").strip()
         sql = """SELECT a.*, COUNT(v.id) AS n_versions, MAX(v.created) AS last_edit,
@@ -293,7 +318,7 @@ def register_routes(app):
         # Sorting rule from the board: videos in production first (newest edit on top), then untouched.
         in_prod = sorted([r for r in rows if r["n_versions"] > 1], key=lambda r: r["last_edit"], reverse=True)
         untouched = sorted([r for r in rows if r["n_versions"] <= 1], key=lambda r: r["created"], reverse=True)
-        return render_template("library.html", assets=in_prod + untouched, clients=clients,
+        return render_template("library.html", assets=in_prod + untouched,
                                client_id=client_id, tab=tab, q=q)
 
     @app.route("/library/upload", methods=["POST"])
@@ -342,6 +367,7 @@ def register_routes(app):
                        "WHERE a.id = ?", (asset_id,)).fetchone()
         if a is None:
             abort(404)
+        use_client(a["client_id"])
         if request.method == "POST":
             action = request.form.get("action")
             if action == "version":
@@ -463,20 +489,20 @@ def register_routes(app):
         if user["role"] == "artist":
             sql += f" AND p.client_id = ? AND p.status IN ({','.join('?' * len(ARTIST_VISIBLE))})"
             params += [user["client_id"], *ARTIST_VISIBLE]
-        for key in ("client", "status"):
-            val = request.args.get(key)
-            if val:
-                sql += " AND p.client_id = ?" if key == "client" else " AND p.status = ?"
-                params.append(int(val) if key == "client" else val)
+        else:
+            sql += " AND p.client_id = ?"
+            params.append(use_client())
+        if request.args.get("status"):
+            sql += " AND p.status = ?"
+            params.append(request.args["status"])
         rows = db.execute(sql, params).fetchall()
         platform = request.args.get("platform")
         if platform:
             rows = [r for r in rows if platform in json.loads(r["platforms"])]
         scheduled = sorted([r for r in rows if r["publish_at"]], key=lambda r: r["publish_at"])
         unscheduled = sorted([r for r in rows if not r["publish_at"]], key=lambda r: r["updated"], reverse=True)
-        clients = db.execute("SELECT * FROM clients ORDER BY name").fetchall()
         return render_template("posts.html", scheduled=scheduled, unscheduled=unscheduled,
-                               clients=clients, args=request.args)
+                               args=request.args)
 
     def save_post_form(post=None):
         db = get_db()
@@ -529,13 +555,16 @@ def register_routes(app):
             else:
                 return redirect(url_for("post", post_id=save_post_form()))
         pre = request.args.get("version", type=int)
-        return render_template("post_form.html", post=None, chosen={}, versions=version_choices(),
+        pre_row = version_row(pre) if pre else None
+        cid = use_client(pre_row["client_id"] if pre_row else None)
+        return render_template("post_form.html", post=None, chosen={}, versions=version_choices(cid),
                                preselect=pre, publish_input="")
 
     @app.route("/post/<int:post_id>/edit", methods=["GET", "POST"])
     @login_required(roles=STAFF)
     def edit_post(post_id):
         p = load_post(post_id)
+        use_client(p["client_id"])
         if p["status"] == "published":
             flash("Published posts can't be edited.")
             return redirect(url_for("post", post_id=post_id))
@@ -550,6 +579,8 @@ def register_routes(app):
     @login_required()
     def post(post_id):
         p = load_post(post_id)
+        if is_staff(current_user()):
+            use_client(p["client_id"])
         db = get_db()
         user = current_user()
         review = current_review(post_id)
