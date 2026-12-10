@@ -51,8 +51,9 @@
     {% block body %}{% endblock %}
   </main>
 </div>
-<a id="protoswap" href="#" style="position:fixed;right:14px;bottom:14px;z-index:50;background:#7c3aed;color:#fff;padding:9px 14px;border-radius:99px;font:600 14px system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.25)">&#8644; Switch to spec prototype</a>
-<script>(function(){var h=location.hostname,a=document.getElementById('protoswap');
-a.href=h.endsWith('.ts.net')?'https://'+h+':8443/':'http://'+h+':8091/';})();</script>
+<div id="protoswap" style="position:fixed;right:14px;bottom:14px;z-index:50;display:flex;gap:2px;padding:3px;background:#7c3aed;border-radius:99px;font:600 14px system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.25)"><a id="proto1" href="#" style="display:inline-block;padding:7px 14px;border-radius:99px;text-decoration:none;background:#fff;color:#7c3aed;">Prototype 1</a><a id="proto2" href="#" style="display:inline-block;padding:7px 14px;border-radius:99px;text-decoration:none;color:#fff;">Prototype 2</a></div>
+<script>(function(){var h=location.hostname,ts=h.endsWith('.ts.net');
+document.getElementById('proto1').href=ts?'https://'+h+'/':'http://'+h+':8080/';
+document.getElementById('proto2').href=ts?'https://'+h+':8443/':'http://'+h+':8090/';})();</script>
 </body>
 </html>
