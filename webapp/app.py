@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from flask import (Flask, abort, flash, g, redirect, render_template, request,
+from flask import (Flask, current_app, abort, flash, g, redirect, render_template, request,
                    send_file, session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -52,7 +52,10 @@ def utc_to_oslo_input(iso):
     return datetime.fromisoformat(iso).astimezone(OSLO).strftime("%Y-%m-%dT%H:%M")
 
 
-def create_app(instance_dir=None):
+def create_app(instance_dir=None, require_login=True):
+    """require_login=False is the prototype test mode: no sign-in screen, every visitor
+    acts as the first manager and can switch user from the header. The sign-in code
+    stays in place; start with --require-login to use it again."""
     app = Flask(__name__, instance_path=str(Path(instance_dir).resolve()) if instance_dir else None,
                 instance_relative_config=True)
     inst = Path(app.instance_path)
@@ -67,6 +70,7 @@ def create_app(instance_dir=None):
         MAX_CONTENT_LENGTH=8 * 1024 ** 3,  # 8 GB per upload
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
+        REQUIRE_LOGIN=require_login,
     )
     dbmod.init_db(app.config["DATABASE"])
     seed_first_manager(app)
@@ -109,6 +113,12 @@ def current_user():
         if uid:
             g.user = get_db().execute(
                 "SELECT * FROM users WHERE id = ? AND active = 1", (uid,)).fetchone()
+        if g.user is None and not current_app.config["REQUIRE_LOGIN"]:
+            # Test mode: no sign-in, act as the first active manager.
+            g.user = get_db().execute(
+                "SELECT * FROM users WHERE role = 'manager' AND active = 1 ORDER BY id LIMIT 1").fetchone()
+            if g.user:
+                session["uid"] = g.user["id"]
     return g.user
 
 
@@ -208,6 +218,8 @@ def register_routes(app):
 
     @app.route("/login", methods=["GET", "POST"])
     def login():
+        if not app.config["REQUIRE_LOGIN"]:
+            return redirect(url_for("home"))
         if request.method == "POST":
             user = get_db().execute(
                 "SELECT * FROM users WHERE email = ? AND active = 1",
@@ -219,6 +231,27 @@ def register_routes(app):
                 return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else url_for("home"))
             flash("Wrong email or password.")
         return render_template("login.html")
+
+    @app.route("/act-as", methods=["POST"])
+    def act_as():
+        """Test mode only: switch which user you are acting as."""
+        if app.config["REQUIRE_LOGIN"]:
+            abort(404)
+        user = get_db().execute("SELECT id FROM users WHERE id = ? AND active = 1",
+                                (request.form.get("user_id", type=int),)).fetchone()
+        if user:
+            session["uid"] = user["id"]
+            session.pop("client", None)
+        return redirect(url_for("home"))
+
+    @app.context_processor
+    def acting_as():
+        if app.config["REQUIRE_LOGIN"] or not current_user():
+            return {"test_mode": False}
+        users = get_db().execute(
+            """SELECT u.id, u.name, u.role, c.name AS client_name FROM users u
+               LEFT JOIN clients c ON c.id = u.client_id WHERE u.active = 1 ORDER BY u.id""").fetchall()
+        return {"test_mode": True, "act_users": users}
 
     @app.route("/logout", methods=["POST"])
     def logout():

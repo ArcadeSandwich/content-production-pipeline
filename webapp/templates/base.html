@@ -23,11 +23,20 @@
       <a href="{{ url_for('posts') }}">For review</a>
     {% endif %}
   </nav>
+  {% if test_mode %}
+  <form method="post" action="{{ url_for('act_as') }}" class="who" title="Test mode: no sign-in. Pick who you are acting as.">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <select name="user_id" onchange="this.form.submit()">
+      {% for u in act_users %}<option value="{{ u.id }}" {{ 'selected' if u.id == user.id }}>Acting as {{ u.name }} · {{ u.role }}{% if u.client_name %} ({{ u.client_name }}){% endif %}</option>{% endfor %}
+    </select>
+  </form>
+  {% else %}
   <form method="post" action="{{ url_for('logout') }}" class="who">
     <span>{{ user.name }} · {{ user.role }}</span>
     <input type="hidden" name="csrf" value="{{ csrf_token() }}">
     <button class="link">Log out</button>
   </form>
+  {% endif %}
   {% endif %}
 </header>
 <div class="layout {{ 'with-side' if side_clients is defined }}">

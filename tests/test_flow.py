@@ -208,5 +208,43 @@ class Flow(unittest.TestCase):
         self.assertIn("only-two", mgr.get(f"/post/new?client={two}").data.decode())
 
 
+    def test_no_login_test_mode(self):
+        from webapp.app import create_app as make
+        app = make(Path(tempfile.mkdtemp(dir=self.tmp)) / "instance", require_login=False)
+        app.config["TESTING"] = True
+        c = app.test_client()
+        r = c.get("/library")
+        self.assertEqual(r.status_code, 200)            # no sign-in screen
+        page = r.data.decode()
+        self.assertIn("Acting as Admin", page)
+        self.assertNotIn("Log out", page)
+        self.assertEqual(c.get("/login").status_code, 302)
+        with c.session_transaction() as s:
+            s["csrf"] = "t"
+        mgr = c
+        mgr.post("/team", data={"csrf": "t", "action": "invite", "role": "editor"})
+        with app.app_context():
+            from webapp.db import get_db
+            tok = get_db().execute("SELECT token FROM invites").fetchone()["token"]
+        other = app.test_client()
+        other.get("/library")
+        with other.session_transaction() as s:
+            s["csrf"] = "t"
+        other.post(f"/invite/{tok}", data={"csrf": "t", "name": "Ed", "email": "ed@x.no",
+                                           "password": "longpassword1"})
+        with app.app_context():
+            ed = get_db().execute("SELECT id FROM users WHERE email = 'ed@x.no'").fetchone()
+        self.assertIsNotNone(ed)
+        r = c.post("/act-as", data={"csrf": "t", "user_id": str(ed["id"])})
+        self.assertEqual(r.status_code, 302)
+        self.assertIn("selected>Acting as Ed", c.get("/library").data.decode())
+        # With sign-in on (the default), there is no test mode.
+        plain = self.app.test_client()
+        self.assertEqual(plain.get("/library").status_code, 302)
+        with plain.session_transaction() as s:
+            s["csrf"] = "t"
+        self.assertEqual(plain.post("/act-as", data={"csrf": "t", "user_id": "1"}).status_code, 404)
+
+
 if __name__ == "__main__":
     unittest.main()

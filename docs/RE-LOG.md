@@ -51,3 +51,9 @@ REPORT sent to Main PC on 2026-12-09.
 - **Test:** tests/test_flow.py runs the whole workflow, including the permission checks, CSRF, re-approval and Oslo-to-UTC time. It passes. I also clicked through the library and the draft form in a browser.
 - **Run it:** `.venv\Scripts\python -m webapp`, then open http://127.0.0.1:8080. The first login is in instance\first-login.txt; the instance folder is never committed.
 - **Open questions:** Publishing (who publishes, and automatic at the set time?); rights/embargo; whether the two library cards are one library or two; notifications; campaigns; whether the Admin's server is the Oak World server.
+
+## 2026-12-11: sign-in switched off for prototyping (the Admin's request)
+- The prototype now starts in test mode: there is no sign-in screen. Every visitor acts as the first manager. An "Acting as" menu in the header switches to any other active user, to try the editor's or the artist's side.
+- The sign-in code is kept. `python -m webapp --require-login` turns it back on. The automatic tests run with sign-in on, plus one test for the test mode.
+- **Must be switched back on before real clients or real files go in.** While it is off, anyone who can open the link has full manager rights. Today that is only the Admin's own Tailscale devices.
+- The same day, also: clients and Team moved to a left sidebar; one-button upload; the Prototype 1 / Prototype 2 pill; Prototype 2 (the fork's spec prototype) is hosted at :8443.
