@@ -72,10 +72,11 @@
     {% block body %}{% endblock %}
   </main>
 </div>
-<div id="protoswap" style="position:fixed;right:14px;bottom:14px;z-index:50;display:flex;gap:2px;padding:3px;background:#7c3aed;border-radius:99px;font:600 14px system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.25)"><a id="proto1" href="#" style="display:inline-block;padding:7px 14px;border-radius:99px;text-decoration:none;color:#fff;">Prototype 1</a><a id="proto2" href="#" style="display:inline-block;padding:7px 14px;border-radius:99px;text-decoration:none;color:#fff;">Prototype 2</a><a id="proto3" href="#" style="display:inline-block;padding:7px 14px;border-radius:99px;text-decoration:none;background:#fff;color:#7c3aed;">Prototype 3</a></div>
+<div id="protoswap" style="position:fixed;right:14px;bottom:14px;z-index:50;display:flex;gap:2px;padding:3px;background:#7c3aed;border-radius:99px;font:600 14px system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.25)"><a id="proto1" href="#" style="display:inline-block;padding:7px 14px;border-radius:99px;text-decoration:none;color:#fff;">Prototype 1</a><a id="proto2" href="#" style="display:inline-block;padding:7px 14px;border-radius:99px;text-decoration:none;color:#fff;">Prototype 2</a><a id="proto3" href="#" style="display:inline-block;padding:7px 14px;border-radius:99px;text-decoration:none;background:#fff;color:#7c3aed;">Prototype 3</a><a id="proto31" href="#" style="display:inline-block;padding:7px 14px;border-radius:99px;text-decoration:none;color:#fff;">3.1</a></div>
 <script>(function(){var h=location.hostname,ts=h.endsWith('.ts.net');
 document.getElementById('proto1').href=ts?'https://'+h+'/':'http://'+h+':8080/';
 document.getElementById('proto2').href=ts?'https://'+h+':8443/':'http://'+h+':8090/';
-document.getElementById('proto3').href=ts?'https://'+h+':10000/':'http://'+h+':8100/';})();</script>
+document.getElementById('proto3').href=ts?'https://'+h+':10000/':'http://'+h+':8100/';
+document.getElementById('proto31').href=ts?'https://'+h+':10001/':'http://'+h+':8110/';})();</script>
 </body>
 </html>
