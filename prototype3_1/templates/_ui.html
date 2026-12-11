@@ -1,0 +1,16 @@
+{# Small building blocks shared by every page. Icons: Lucide (ISC), static/icons/LICENSE-lucide.txt #}
+{% macro icon(name, cls='') -%}
+<svg class="icon {{ cls }}" aria-hidden="true"><use href="{{ url_for('static', filename='icons/icons.svg') }}#{{ name }}"></use></svg>
+{%- endmacro %}
+
+{% macro status(st) -%}
+<span class="status s-{{ st }}">{{ STATUS_LABEL[st] }}</span>
+{%- endmacro %}
+
+{% macro initials(name) -%}
+{% set parts = (name or '?').split() %}{{ (parts[0][0] ~ (parts[1][0] if parts|length > 1 else '')).upper() }}
+{%- endmacro %}
+
+{% macro empty(icon_name, text) -%}
+<div class="empty">{{ icon(icon_name) }}<span>{{ text }}</span></div>
+{%- endmacro %}

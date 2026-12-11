@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, status, empty with context %}
+{% block title %}To review{% endblock %}
+{% block body %}
+<div class="pagehead">
+  <div>
+    <h1>Hi {{ g.user.name }}</h1>
+    <p class="sub">{% if to_review %}{{ to_review|length }} post{{ '' if to_review|length == 1 else 's' }} waiting for you.{% else %}You're all caught up.{% endif %}</p>
+  </div>
+</div>
+<section class="card">
+  <div class="cardhead"><h2>{{ icon('inbox') }}Waiting for your approval</h2></div>
+  <div class="rows">
+  {% for p in to_review %}
+  <a class="postrow k-info rise" style="--i:{{ loop.index }}" href="{{ url_for('post', post_id=p.id) }}">
+    <span class="lead">{{ icon('play') }}</span>
+    <span class="what"><strong>{{ p.title }}</strong><span class="note">Open it to watch, then approve or ask for changes.</span></span>
+    {{ status(p.status) }}
+  </a>
+  {% else %}{{ empty('circle-check', "Nothing is waiting for you. You'll get a notification when something is.") }}{% endfor %}
+  </div>
+</section>
+{% if earlier %}
+<section class="card">
+  <div class="cardhead"><h2>{{ icon('history') }}Earlier posts</h2></div>
+  <div class="rows">
+  {% for p in earlier %}
+  <a class="postrow sched" href="{{ url_for('post', post_id=p.id) }}">
+    <span class="lead">{{ icon('file') }}</span>
+    <span class="what"><strong>{{ p.title }}</strong><span class="note">{{ to_oslo(p.publish_at) or 'No time set' }}</span></span>
+    {{ status(p.status) }}
+  </a>
+  {% endfor %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}

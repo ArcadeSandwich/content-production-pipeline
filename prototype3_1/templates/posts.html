@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, status, empty with context %}
+{% block title %}{{ 'Schedule' if g.user.role != 'artist' else 'All posts' }}{% endblock %}
+{% block body %}
+{% set staff = g.user.role != 'artist' %}
+{% set keep = dict(status=args.get('status', ''), platform=args.get('platform', ''), campaign=args.get('campaign', '')) %}
+<div class="pagehead">
+  <div>
+    <h1>{{ 'Schedule' if staff else 'All posts' }}</h1>
+    <p class="sub">Times are Oslo time.</p>
+  </div>
+  {% if staff %}<div class="actions"><a class="btn" href="{{ url_for('new_post') }}">{{ icon('plus') }}New post</a></div>{% endif %}
+</div>
+{% if staff %}
+<div class="toolbar">
+  <nav class="seg" aria-label="View">
+    <a class="{{ 'on' if view == 'list' }}" href="{{ url_for('posts', **keep) }}">{{ icon('list') }}List</a>
+    <a class="{{ 'on' if view == 'calendar' }}" href="{{ url_for('posts', view='calendar', **keep) }}">{{ icon('calendar-days') }}Calendar</a>
+  </nav>
+  <form class="filters" method="get">
+    {% if view == 'calendar' %}<input type="hidden" name="view" value="calendar"><input type="hidden" name="m" value="{{ args.get('m', '') }}">{% endif %}
+    <select name="status" aria-label="Status"><option value="">Any status</option>
+      {% for k, label in STATUS_LABEL.items() %}<option value="{{ k }}" {{ 'selected' if args.get('status') == k }}>{{ label }}</option>{% endfor %}</select>
+    <select name="platform" aria-label="Platform"><option value="">Any platform</option>
+      {% for k, spec in PLATFORMS.items() %}<option value="{{ k }}" {{ 'selected' if args.get('platform') == k }}>{{ spec.label }}</option>{% endfor %}</select>
+    {% if campaigns %}
+    <select name="campaign" aria-label="Campaign"><option value="">Any campaign</option>
+      {% for c in campaigns %}<option value="{{ c.id }}" {{ 'selected' if args.get('campaign') == c.id|string }}>{{ c.name }}</option>{% endfor %}</select>
+    {% endif %}
+    <button class="outline">{{ icon('filter') }}Filter</button>
+  </form>
+</div>
+{% endif %}
+
+{% macro row(p, i=0) %}
+<a class="postrow sched rise" style="--i:{{ i }}" href="{{ url_for('post', post_id=p.id) }}">
+  <span class="lead">{{ icon('calendar-clock' if p.publish_at else 'clock') }}</span>
+  <span class="what"><strong>{{ p.title }}</strong></span>
+  <span class="when">{{ to_oslo(p.publish_at) or 'No time set' }}</span>
+  {{ status(p.status) }}
+</a>
+{% endmacro %}
+
+{% if view == 'calendar' %}
+<section class="card">
+  <div class="calhead">
+    <a class="btn outline icon-only" aria-label="Previous month" href="{{ url_for('posts', view='calendar', m=cal.prev, **keep) }}">{{ icon('chevron-left') }}</a>
+    <h2>{{ cal.title }}</h2>
+    <a class="btn outline icon-only" aria-label="Next month" href="{{ url_for('posts', view='calendar', m=cal.next, **keep) }}">{{ icon('chevron-right') }}</a>
+  </div>
+  <div class="cal">
+    {% for d in ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] %}<div class="dh">{{ d }}</div>{% endfor %}
+    {% for week in cal.weeks %}{% for d in week %}
+    <div class="cell {{ 'other' if d.month != cal.month }} {{ 'today' if d == cal.today }}">
+      <span class="dn">{{ d.day }}</span><span class="dfull">{{ 'Today' if d == cal.today else d.strftime('%a %d %b') }}</span>
+      <div>
+      {% for p in cal.by_day[d] %}
+        <a class="chip s-{{ p.status }}" href="{{ url_for('post', post_id=p.id) }}" title="{{ STATUS_LABEL[p.status] }}"><b>{{ oslo_time(p.publish_at) }}</b> {{ p.title }}</a>
+      {% endfor %}
+      </div>
+    </div>
+    {% endfor %}{% endfor %}
+  </div>
+  <div class="legend">{% for k in STATUS_LABEL %}{{ status(k) }}{% endfor %}</div>
+</section>
+{% if unscheduled %}
+<section class="card">
+  <div class="cardhead"><h2>{{ icon('clock') }}No time set yet</h2><span class="badge">{{ unscheduled|length }}</span></div>
+  <div class="rows">{% for p in unscheduled %}{{ row(p, loop.index) }}{% endfor %}</div>
+</section>
+{% endif %}
+{% else %}
+<section class="card">
+  <div class="cardhead"><h2>{{ icon('calendar-clock') }}Scheduled</h2>{% if scheduled %}<span class="badge">{{ scheduled|length }}</span>{% endif %}</div>
+  <div class="rows">{% for p in scheduled %}{{ row(p, loop.index) }}{% else %}{{ empty('calendar', 'Nothing scheduled.') }}{% endfor %}</div>
+</section>
+<section class="card">
+  <div class="cardhead"><h2>{{ icon('clock') }}No time set yet</h2>{% if unscheduled %}<span class="badge">{{ unscheduled|length }}</span>{% endif %}</div>
+  <div class="rows">{% for p in unscheduled %}{{ row(p, loop.index) }}{% else %}{{ empty('circle-check', 'Every post has a time.') }}{% endfor %}</div>
+</section>
+{% endif %}
+{% endblock %}

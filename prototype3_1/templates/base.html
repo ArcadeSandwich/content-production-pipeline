@@ -1,0 +1,146 @@
+{% from "_ui.html" import icon with context %}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{% block title %}Content pipeline{% endblock %} · Content pipeline</title>
+<script>
+  // Apply the saved theme and sidebar state before the page paints (no flash).
+  (function () { var r = document.documentElement, t = localStorage.getItem('theme');
+    r.dataset.theme = t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    if (localStorage.getItem('side-collapsed')) r.classList.add('side-collapsed'); })();
+</script>
+<link rel="preload" href="{{ url_for('static', filename='fonts/InterVariable.woff2') }}" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{ url_for('static', filename='tokens.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+{% set user = g.user %}
+{% set ep = request.endpoint %}
+{% set staff = user and user.role in ('manager', 'editor') %}
+<body class="{% block bodyclass %}{% endblock %}">
+{% macro sidenav() %}
+  <a class="brand" href="{{ url_for('home') }}">
+    <span class="logo">{{ icon('clapperboard') }}</span>
+    <span>Content pipeline<span class="ver">Prototype 3.1</span></span>
+  </a>
+  {% if staff %}
+    <a href="{{ url_for('home') }}" class="navlink {{ 'on' if ep == 'home' }}">{{ icon('home') }}<span>Home</span></a>
+    <a href="{{ url_for('notifications') }}" class="navlink {{ 'on' if ep == 'notifications' }}">{{ icon('bell') }}<span>Notifications</span>{% if unread %}<span class="count">{{ unread }}</span>{% endif %}</a>
+    <div class="navlabel">Clients</div>
+    {% for c in side_clients %}
+      {% set open = in_client and cur_client and c.id == cur_client.id %}
+      <a href="{{ url_for('library', client=c.id) }}" class="navlink {{ 'on' if open and ep in ('library', 'asset') }}" title="{{ c.name }}">{{ icon('folder') }}<span>{{ c.name }}</span></a>
+      {% if open %}
+      <div class="navsub">
+        <a href="{{ url_for('library', client=c.id) }}" class="navlink {{ 'on' if ep in ('library', 'asset') }}">{{ icon('film') }}<span>Library</span></a>
+        <a href="{{ url_for('posts', client=c.id) }}" class="navlink {{ 'on' if ep in ('posts', 'post', 'edit_post', 'new_post') }}">{{ icon('calendar-days') }}<span>Schedule</span></a>
+        <a href="{{ url_for('campaigns', client=c.id) }}" class="navlink {{ 'on' if ep in ('campaigns', 'campaign') }}">{{ icon('megaphone') }}<span>Campaigns</span></a>
+      </div>
+      {% endif %}
+    {% else %}
+      <p class="muted small" style="padding:0 .6rem">No clients yet.</p>
+    {% endfor %}
+    {% if user.role == 'manager' %}
+      <a href="{{ url_for('team') }}#clients" class="navlink add">{{ icon('plus') }}<span>Add client</span></a>
+      <div class="navlabel">Agency</div>
+      <a href="{{ url_for('team') }}" class="navlink {{ 'on' if ep == 'team' }}">{{ icon('users') }}<span>Team</span></a>
+      <a href="{{ url_for('activity') }}" class="navlink {{ 'on' if ep == 'activity' }}">{{ icon('activity') }}<span>Activity</span></a>
+    {% endif %}
+  {% else %}
+    <a href="{{ url_for('home') }}" class="navlink {{ 'on' if ep == 'home' }}">{{ icon('inbox') }}<span>To review</span></a>
+    <a href="{{ url_for('posts') }}" class="navlink {{ 'on' if ep in ('posts', 'post') }}">{{ icon('list') }}<span>All posts</span></a>
+    <a href="{{ url_for('notifications') }}" class="navlink {{ 'on' if ep == 'notifications' }}">{{ icon('bell') }}<span>Notifications</span>{% if unread %}<span class="count">{{ unread }}</span>{% endif %}</a>
+  {% endif %}
+  <div class="foot">
+    <div class="proto">
+      <div class="navlabel" style="padding-top:0">Compare prototypes</div>
+      <nav class="protoswitch" aria-label="Switch prototype">
+        <a class="p1" href="#">P1</a><a class="p2" href="#">P2</a><a class="p3" href="#">P3</a><a class="on" href="{{ url_for('home') }}" aria-current="page">3.1</a>
+      </nav>
+    </div>
+  </div>
+{% endmacro %}
+
+<div class="shell {{ 'no-side' if not user }}">
+  {% if user %}<aside class="side" aria-label="Main menu">{{ sidenav() }}</aside>{% endif %}
+  <div class="mainwrap">
+    {% if user %}
+    <header class="topbar">
+      <button id="sidetoggle" type="button" class="ghost icon-only" aria-label="Collapse or expand the menu" aria-expanded="true">{{ icon('panel-left') }}</button>
+      <button type="button" class="ghost icon-only phone-only" data-open="drawer" aria-label="Open menu">{{ icon('menu') }}</button>
+      <a class="phone-brand" href="{{ url_for('home') }}"><span class="brand"><span class="logo" style="width:1.6rem;height:1.6rem">{{ icon('clapperboard') }}</span></span></a>
+      <div class="crumbs">
+        {% if staff and in_client and cur_client %}<span>{{ cur_client.name }}</span>{{ icon('chevron-right') }}{% endif %}
+        <b>{{ self.title() }}</b>
+      </div>
+      <span class="spacer phone-only"></span>
+      {% if staff %}
+        <a class="btn sm desk-only" href="{{ url_for('new_post', client=cur_client.id) if in_client and cur_client else url_for('new_post') }}">{{ icon('plus') }}Post</a>
+      {% endif %}
+      <a class="btn ghost icon-only bell desk-only" href="{{ url_for('notifications') }}" aria-label="Notifications{% if unread %}, {{ unread }} unread{% endif %}">
+        {{ icon('bell') }}{% if unread %}<span class="dot">{{ unread }}</span>{% endif %}</a>
+      <button type="button" class="ghost icon-only" data-theme-toggle aria-label="Switch light or dark mode">{{ icon('moon') }}</button>
+      {% if test_mode %}
+      <form method="post" action="{{ url_for('act_as') }}" class="who" title="Test mode: no sign-in. Pick who you are acting as.">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <select name="user_id" onchange="this.form.submit()" aria-label="Acting as">
+          {% for u in act_users %}<option value="{{ u.id }}" {{ 'selected' if u.id == user.id }}>Acting as {{ u.name }} · {{ u.role }}{% if u.client_name %} ({{ u.client_name }}){% endif %}</option>{% endfor %}
+        </select>
+      </form>
+      {% else %}
+      <form method="post" action="{{ url_for('logout') }}" class="who">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <button class="ghost sm" title="{{ user.name }} · {{ user.role }}">{{ icon('log-out') }}<span class="desk-only">Log out</span></button>
+      </form>
+      {% endif %}
+    </header>
+    {% endif %}
+    <main>
+      {% block body %}{% endblock %}
+    </main>
+  </div>
+</div>
+
+{% if user %}
+<dialog id="drawer" class="drawer" aria-label="Menu">{{ sidenav() }}</dialog>
+<nav class="tabbar" aria-label="Quick menu">
+  {% if staff %}
+    <a href="{{ url_for('home') }}" class="{{ 'on' if ep == 'home' }}">{{ icon('home') }}Home</a>
+    <a href="{{ url_for('posts', client=cur_client.id) if in_client and cur_client else url_for('posts') }}" class="{{ 'on' if ep in ('posts', 'post', 'edit_post') }}">{{ icon('calendar-days') }}Schedule</a>
+    <a href="{{ url_for('new_post', client=cur_client.id) if in_client and cur_client else url_for('new_post') }}" class="plus" aria-label="New post">{{ icon('plus') }}</a>
+    <a href="{{ url_for('library', client=cur_client.id) if in_client and cur_client else url_for('library') }}" class="{{ 'on' if ep in ('library', 'asset') }}">{{ icon('film') }}Library</a>
+  {% else %}
+    <a href="{{ url_for('home') }}" class="{{ 'on' if ep == 'home' }}">{{ icon('inbox') }}To review</a>
+    <a href="{{ url_for('posts') }}" class="{{ 'on' if ep in ('posts', 'post') }}">{{ icon('list') }}All posts</a>
+  {% endif %}
+  <a href="{{ url_for('notifications') }}" class="{{ 'on' if ep == 'notifications' }}">{{ icon('bell') }}Alerts{% if unread %}<span class="dot">{{ unread }}</span>{% endif %}</a>
+</nav>
+{% endif %}
+
+{% with msgs = get_flashed_messages() %}{% if msgs %}
+<div class="toasts" role="status" aria-live="polite">
+  {% for msg in msgs %}
+  <div class="flash">{{ icon('info') }}<div class="body">{{ msg }}</div>
+    <button type="button" class="x" aria-label="Close message">{{ icon('x') }}</button></div>
+  {% endfor %}
+</div>
+{% endif %}{% endwith %}
+
+<dialog id="confirm" aria-labelledby="confirm-title">
+  <h2 id="confirm-title"></h2>
+  <p class="muted"></p>
+  <div class="formfoot">
+    <button type="button" class="outline" data-close>Cancel</button>
+    <button type="button" data-ok>Continue</button>
+  </div>
+</dialog>
+
+<script>(function () { var h = location.hostname, ts = h.endsWith('.ts.net');
+  document.querySelectorAll('.protoswitch .p1').forEach(function (a) { a.href = ts ? 'https://' + h + '/' : 'http://' + h + ':8080/'; });
+  document.querySelectorAll('.protoswitch .p2').forEach(function (a) { a.href = ts ? 'https://' + h + ':8443/' : 'http://' + h + ':8090/'; });
+  document.querySelectorAll('.protoswitch .p3').forEach(function (a) { a.href = ts ? 'https://' + h + ':10000/' : 'http://' + h + ':8100/'; });
+})();</script>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

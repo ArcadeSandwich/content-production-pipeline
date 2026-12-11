@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, empty with context %}
+{% block title %}Notifications{% endblock %}
+{% block body %}
+<div class="pagehead">
+  <div>
+    <h1>Notifications</h1>
+    <p class="sub">{% if unread %}{{ unread }} unread{% else %}All read{% endif %}</p>
+  </div>
+  {% if unread %}
+  <form method="post" action="{{ url_for('read_all') }}" class="actions">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="outline">{{ icon('check') }}Mark all as read</button></form>
+  {% endif %}
+</div>
+<section class="card">
+  <div class="rows">
+  {% for n in rows %}
+  <a class="postrow {{ 'unread' if not n.read }}" href="{{ url_for('open_notification', nid=n.id) }}">
+    <span class="lead">{{ icon('bell') }}</span>
+    <span class="what">{{ n.text }}</span>
+    <span class="muted small">{{ to_oslo(n.created) }}</span>
+  </a>
+  {% else %}{{ empty('bell', "No notifications yet. You'll get one when a post is sent to you, approved, commented on or published.") }}{% endfor %}
+  </div>
+</section>
+{% endblock %}

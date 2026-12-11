@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, initials with context %}
+{% block title %}Team{% endblock %}
+{% block body %}
+<div class="pagehead">
+  <div>
+    <h1>Team and clients</h1>
+    <p class="sub">Invite people and add the artists you work for.</p>
+  </div>
+</div>
+<div class="grid">
+  <section class="card">
+    <div class="cardhead"><h2>{{ icon('user') }}Invite someone</h2></div>
+    <form method="post">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="invite">
+      <label>Role
+        <select name="role">
+          <option value="artist">Artist (sees only posts shared with them; can comment and approve)</option>
+          <option value="editor">Editor (drafts and library)</option>
+          <option value="manager">Manager (everything)</option>
+        </select>
+      </label>
+      <label>Client <span class="hint">for artists</span>
+        <select name="client_id">{% for c in clients %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select>
+      </label>
+      <div class="formfoot"><button>{{ icon('link') }}Create invite link</button></div>
+    </form>
+  </section>
+  <section class="card" id="clients">
+    <div class="cardhead"><h2>{{ icon('folder') }}Add a client</h2></div>
+    <form method="post">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="client">
+      <label>Client name <input name="name" required placeholder="Artist or band name"></label>
+      <div class="formfoot"><button>{{ icon('plus') }}Add client</button></div>
+    </form>
+    <p class="muted small">Clients: {% for c in clients %}{{ c.name }}{% if not loop.last %}, {% endif %}{% endfor %}</p>
+  </section>
+</div>
+
+{% if invites %}
+<section class="card">
+  <div class="cardhead"><h2>{{ icon('link') }}Open invite links</h2></div>
+  <p class="muted" style="margin-top:0">Copy a link and send it yourself. Each link works once.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Role</th><th>Client</th><th>Link</th><th></th></tr></thead>
+    <tbody>
+    {% for i in invites %}
+    <tr><td><span class="badge outline">{{ i.role }}</span></td><td>{{ i.client_name or '' }}</td>
+        <td><input class="copy" id="inv{{ loop.index }}" readonly value="{{ url_for('accept_invite', token=i.token, _external=True) }}" onclick="this.select()" aria-label="Invite link"></td>
+        <td><button type="button" class="outline sm" data-copy-from="#inv{{ loop.index }}">{{ icon('copy') }}Copy</button></td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endif %}
+
+<section class="card">
+  <div class="cardhead"><h2>{{ icon('users') }}People</h2><span class="badge">{{ users|length }}</span></div>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Client</th><th></th></tr></thead>
+    <tbody>
+    {% for u in users %}
+    <tr class="{{ '' if u.active else 'off' }}">
+      <td><span style="display:inline-flex;align-items:center;gap:.6rem"><span class="avatar" style="width:1.9rem;height:1.9rem;font-size:.7rem">{{ initials(u.name) }}</span>{{ u.name }}</span></td>
+      <td>{{ u.email }}</td><td><span class="badge outline">{{ u.role }}</span></td><td>{{ u.client_name or '' }}</td>
+      <td style="text-align:right">{% if u.active and u.id != g.user.id %}
+        <form method="post" data-confirm="Remove access for {{ u.name }}?" data-confirm-text="They can't sign in any more. Their comments and approvals stay in the history." data-confirm-ok="Remove access" data-confirm-danger="1">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          <input type="hidden" name="action" value="deactivate"><input type="hidden" name="user_id" value="{{ u.id }}">
+          <button class="danger-ghost sm">{{ icon('trash') }}Remove</button>
+        </form>{% elif not u.active %}<span class="muted">removed</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

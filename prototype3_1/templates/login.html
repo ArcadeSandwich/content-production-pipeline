@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon with context %}
+{% block title %}Log in{% endblock %}
+{% block body %}
+<section class="card narrow">
+  <div class="brand" style="padding:0 0 1rem"><span class="logo">{{ icon('clapperboard') }}</span><span>Content pipeline<span class="ver">Prototype 3.1</span></span></div>
+  <h1>Log in</h1>
+  <p class="muted">Use the email and password from your invite.</p>
+  <form method="post">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label>Email or username <input name="email" autocomplete="username" autocapitalize="none" required autofocus></label>
+    <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+    <button class="block lg" style="margin-top:1.25rem">Log in</button>
+  </form>
+</section>
+{% endblock %}

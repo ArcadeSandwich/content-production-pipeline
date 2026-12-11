@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, status, initials, empty with context %}
+{% block title %}{{ shown.title }}{% endblock %}
+{% set can_decide = p.status == 'in_review' and review and g.user.role in ('artist', 'manager') %}
+{% block bodyclass %}{{ 'has-decidebar' if can_decide }}{% endblock %}
+{% block body %}
+{% set staff = g.user.role in ('manager', 'editor') %}
+<a class="back" href="{{ url_for('posts') if staff else url_for('home') }}">{{ icon('arrow-left') }}{{ 'Schedule' if staff else 'To review' }}</a>
+<div class="pagehead">
+  <div>
+    <h1>{{ shown.title }}</h1>
+    <p class="sub">{{ status(p.status) }}&nbsp; {{ client.name }}{% if campaign and staff %} · campaign <a class="link" href="{{ url_for('campaign', campaign_id=campaign.id) }}">{{ campaign.name }}</a>{% endif %}{% if v %} · {{ v.asset_title }} · {{ 'RAW' if v.number == 0 else 'v' ~ v.number }}{% endif %}</p>
+  </div>
+  {% if staff %}
+  <div class="actions">
+    {% if p.status != 'published' %}<a class="btn outline" href="{{ url_for('edit_post', post_id=p.id) }}">{{ icon('pencil') }}Edit</a>{% endif %}
+    {% if p.status in ('draft', 'changes_requested') %}
+      <form method="post" action="{{ url_for('send_for_review', post_id=p.id) }}">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button>{{ icon('send') }}Send for review</button></form>
+    {% endif %}
+    {% if p.status == 'approved' and g.user.role == 'manager' %}
+      <form method="post" action="{{ url_for('publish', post_id=p.id) }}" data-confirm="Publish this post now?"
+            data-confirm-text="This marks the post as published. It can't be edited afterwards. Posting is simulated in this prototype." data-confirm-ok="Publish now">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="brand">{{ icon('upload') }}Publish now (simulated)</button></form>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+
+{% if rights %}<div class="alert warn">{{ icon('shield-alert') }}<div><strong>Rights:</strong> {{ rights }}{% if v %} <a href="{{ url_for('asset', asset_id=v.asset_id) }}">Open the video</a>{% endif %}</div></div>{% endif %}
+{% if p.status == 'draft' and reviews %}<div class="alert info">{{ icon('info') }}<div>Edited after the last review: needs a new approval.</div></div>{% endif %}
+
+{% if changes %}
+<section class="card changes">
+  <div class="cardhead"><h2>{{ icon('compare') }}{{ changes_title }}</h2></div>
+  <dl>{% for what, how in changes %}<dt>{{ what }}</dt><dd>{{ how }}</dd>{% endfor %}</dl>
+</section>
+{% endif %}
+
+<div class="postgrid" style="margin-top:1rem">
+  <section class="card">
+    {% if v %}
+    <video class="player {{ v.orientation }}" src="{{ url_for('media', version_id=v.id) }}" controls preload="metadata" playsinline></video>
+    <p style="margin:.75rem 0 0"><a class="btn outline sm" href="{{ url_for('save_to_phone', version_id=v.id) }}">{{ icon('download') }}Save to phone</a></p>
+    {% else %}{{ empty('video', 'No video chosen yet.') }}{% endif %}
+  </section>
+
+  <section class="card">
+    <div class="cardhead"><h2>{{ icon('eye') }}What will be posted</h2></div>
+    <p class="caption">{{ shown.caption or '(no caption)' }}</p>
+    <dl class="kv">
+      <dt>Publish time</dt><dd>{{ to_oslo(shown.publish_at) or 'not set' }} <span class="muted">(Oslo)</span></dd>
+      <dt>Destinations</dt>
+      <dd><div class="dests">
+        {% for key, opts in shown.platforms.items() %}
+        <span class="dest">{{ PLATFORMS[key].label }}{% if PLATFORMS[key].route == 'phone' %} <span class="tag">via phone</span>{% endif %}
+          {% for k, val in opts.items() if val %}<span class="opts"> · {{ k|replace('_', ' ') }}: {{ 'yes' if val is sameas true else val }}</span>{% endfor %}</span>
+        {% else %}<span class="muted">No platforms chosen.</span>{% endfor %}
+      </div></dd>
+    </dl>
+
+    {% if can_decide %}
+    <div class="decidebar sticky">
+      <button type="button" class="success" data-open="approve-sheet">{{ icon('check') }}Approve</button>
+      <button type="button" class="outline" data-open="changes-sheet">{{ icon('pencil') }}Request changes</button>
+    </div>
+    {% endif %}
+  </section>
+</div>
+
+{% if can_decide %}
+<dialog id="approve-sheet" class="sheet" aria-labelledby="ap-title">
+  <form method="post" action="{{ url_for('decide', post_id=p.id) }}" class="decide">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="review_id" value="{{ review.id }}">
+    <h2 id="ap-title">Approve “{{ shown.title }}”?</h2>
+    <p class="muted">You're approving this video, this caption, these destinations and this time. If anything changes later, you'll be asked again.</p>
+    <label>Note <span class="hint">optional</span><input name="note" placeholder="Looks great"></label>
+    <div class="formfoot"><button type="button" class="outline" data-close>Cancel</button>
+      <button name="decision" value="approved" class="success">{{ icon('check') }}Approve</button></div>
+  </form>
+</dialog>
+<dialog id="changes-sheet" class="sheet" aria-labelledby="ch-title">
+  <form method="post" action="{{ url_for('decide', post_id=p.id) }}" class="decide">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="review_id" value="{{ review.id }}">
+    <input type="hidden" name="decision" value="changes_requested">
+    <h2 id="ch-title">What should change?</h2>
+    <p class="muted">The team gets your note and sends you a new version.</p>
+    <label class="sr-only" for="ch-note">Your note</label>
+    <textarea id="ch-note" name="note" rows="4" placeholder="Use the second take, and cut the intro shorter" data-required-msg="Tell the team what to change."></textarea>
+    <div class="formfoot"><button type="button" class="outline" data-close>Cancel</button>
+      <button>{{ icon('send') }}Send request</button></div>
+  </form>
+</dialog>
+{% endif %}
+
+<div class="postgrid" style="margin-top:1rem">
+  <section class="card" id="comments">
+    <div class="cardhead"><h2>{{ icon('message') }}Comments</h2>{% if comments %}<span class="badge">{{ comments|length }}</span>{% endif %}</div>
+    {% for c in comments %}
+    <div class="comment {{ 'internal' if c.internal }}">
+      <span class="avatar">{{ initials(c.name) }}</span>
+      <span class="who"><strong>{{ c.name }}</strong> <span class="muted">{{ c.role }} · {{ to_oslo(c.created) }}{% if c.review_id %} · on review #{{ c.review_id }}{% endif %}</span>
+        {% if c.internal %}<span class="tag" style="background:var(--warning-soft);color:var(--warning-ink)">internal</span>{% endif %}</span>
+      <p>{{ c.body }}</p>
+    </div>
+    {% else %}{{ empty('message', 'No comments yet.') }}{% endfor %}
+    <form method="post" action="{{ url_for('comment', post_id=p.id) }}" class="composer">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <textarea name="body" rows="2" placeholder="Write a comment" required aria-label="Comment"></textarea>
+      <div class="row">
+        {% if staff %}<label class="check"><input type="checkbox" name="internal"> Internal (hidden from artists)</label>{% else %}<span></span>{% endif %}
+        <button class="outline sm">{{ icon('send') }}Comment</button>
+      </div>
+    </form>
+  </section>
+
+  <div>
+    {% if decisions or reviews %}
+    <section class="card">
+      <div class="cardhead"><h2>{{ icon('history') }}Approval history</h2></div>
+      <ul class="history">
+        {% for r in reviews|reverse %}
+        <li>Review #{{ r.id }} sent {{ to_oslo(r.sent) }}{% if r.outdated %} <span class="badge outline">outdated</span>{% endif %}
+          <ul>{% for d in decisions if d.rid == r.id %}
+            <li>{{ icon('circle-check' if d.decision == 'approved' else 'pencil') }} {{ d.name }}: <strong>{{ 'approved' if d.decision == 'approved' else 'requested changes' }}</strong> <span class="muted">· {{ to_oslo(d.created) }}</span></li>
+          {% endfor %}</ul>
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+    {% if log %}
+    <section class="card">
+      <div class="cardhead"><h2>{{ icon('upload') }}Publishing log</h2></div>
+      <ul class="feed">{% for l in log %}<li><span class="avatar">{{ icon('check') }}</span><span><strong>{{ PLATFORMS[l.platform].label }}</strong>: {{ l.result }}</span><time>{{ to_oslo(l.created) }}</time></li>{% endfor %}</ul>
+    </section>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

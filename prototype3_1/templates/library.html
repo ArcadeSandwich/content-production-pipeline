@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, empty with context %}
+{% block title %}Library{% endblock %}
+{% block body %}
+<div class="pagehead">
+  <div>
+    <h1>Media library</h1>
+    <p class="sub">Videos for this client. Drop files anywhere on the page to upload.</p>
+  </div>
+  <form id="upform" class="actions" method="post" action="{{ url_for('upload_asset') }}" enctype="multipart/form-data">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="client_id" value="{{ client_id }}">
+    <input type="hidden" name="fallback" value="{{ tab }}">
+    <label class="btn upbtn" style="display:inline-flex">{{ icon('upload') }}Upload videos
+      <input id="upfile" type="file" name="file" accept="video/*" multiple hidden></label>
+  </form>
+</div>
+
+<div class="toolbar">
+  <nav class="seg" aria-label="Video shape">
+    <a class="{{ 'on' if tab == 'horizontal' }}" href="{{ url_for('library', client=client_id, tab='horizontal') }}">{{ icon('video') }}Horizontal 16:9</a>
+    <a class="{{ 'on' if tab == 'vertical' }}" href="{{ url_for('library', client=client_id, tab='vertical') }}">{{ icon('phone') }}Vertical 9:16</a>
+  </nav>
+  <form class="filters" method="get" role="search" style="flex:1;justify-content:flex-end">
+    <input type="hidden" name="client" value="{{ client_id }}">
+    <input type="hidden" name="tab" value="{{ tab }}">
+    <span class="search" style="max-width:20rem">{{ icon('search') }}<input name="q" value="{{ q }}" placeholder="Search title or tags" aria-label="Search"></span>
+    <button class="outline">Search</button>
+  </form>
+</div>
+<p id="upmsg" class="muted small" role="status"></p>
+
+<div class="thumbs {{ tab }}">
+  {% for a in assets %}
+  <a class="thumb {{ 'inprod' if a.n_versions > 1 }} {{ tab }} rise" style="--i:{{ loop.index0 % 12 }}" href="{{ url_for('asset', asset_id=a.id) }}">
+    <span class="frame shimmer">
+      <video src="{{ url_for('media', version_id=a.latest_id) }}#t=1" preload="metadata" muted playsinline></video>
+      <span class="badge">{{ 'RAW' if a.latest_no == 0 else 'v' ~ a.latest_no }}</span>
+    </span>
+    <span class="t">{{ a.title }}</span>
+    <span class="v">{% if a.n_versions > 1 %}In production · {% endif %}<span class="rights r-{{ a.rights }}">{{ RIGHTS_LABEL[a.rights] }}</span></span>
+  </a>
+  {% else %}
+  <div class="card" style="grid-column:1/-1">{{ empty('film', 'No ' ~ tab ~ ' videos for this client yet. Upload one to get started.') }}</div>
+  {% endfor %}
+</div>
+
+<div id="dropzone" class="dropzone">{{ icon('upload', 'lg') }}Drop video files here to upload</div>
+{% endblock %}
+{% block scripts %}
+<script>
+// Upload starts as soon as files are picked or dropped. Each file becomes a RAW video;
+// its shape (horizontal/vertical) is detected and it lands in the right tab.
+(function () {
+  const form = document.getElementById('upform'), input = document.getElementById('upfile');
+  const msg = document.getElementById('upmsg'), zone = document.getElementById('dropzone');
+  const go = () => { if (!input.files.length) return;
+    msg.textContent = `Uploading ${input.files.length} file${input.files.length > 1 ? 's' : ''}…`; form.submit(); };
+  input.addEventListener('change', go);
+  document.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('on'); });
+  document.addEventListener('dragleave', e => { if (!e.relatedTarget) zone.classList.remove('on'); });
+  document.addEventListener('drop', e => { e.preventDefault(); zone.classList.remove('on');
+    if (e.dataTransfer.files.length) { input.files = e.dataTransfer.files; go(); } });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon with context %}
+{% block body %}
+<section class="card narrow" style="text-align:center">
+  <span class="avatar" style="width:3rem;height:3rem;margin:0 auto .75rem">{{ icon('info', 'lg') }}</span>
+  <h1>{{ title }}</h1><p class="muted">{{ text }}</p>
+</section>
+{% endblock %}

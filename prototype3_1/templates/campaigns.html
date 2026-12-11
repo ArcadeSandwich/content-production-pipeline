@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, empty with context %}
+{% block title %}Campaigns{% endblock %}
+{% block body %}
+<div class="pagehead">
+  <div>
+    <h1>Campaigns</h1>
+    <p class="sub">A campaign groups the posts for one release: a single, a tour, a launch.</p>
+  </div>
+  <div class="actions"><button type="button" data-open="newcamp">{{ icon('plus') }}New campaign</button></div>
+</div>
+<div class="cards">
+  {% for k in campaigns %}
+  <a class="card ccard rise" style="--i:{{ loop.index }}" href="{{ url_for('campaign', campaign_id=k.id) }}">
+    <span class="top"><span class="avatar">{{ icon('megaphone') }}</span><strong>{{ k.name }}</strong></span>
+    <span class="line">{{ icon('calendar') }}{{ k.starts or '?' }} → {{ k.ends or '?' }}</span>
+    <span class="line">{{ icon('file') }}{{ k.n_posts }} post{{ '' if k.n_posts == 1 else 's' }} · {{ k.n_published }} published · {{ k.n_review }} waiting</span>
+  </a>
+  {% else %}<div class="card" style="grid-column:1/-1">{{ empty('megaphone', 'No campaigns yet. Create one for your next release.') }}</div>{% endfor %}
+</div>
+<dialog id="newcamp" aria-labelledby="nc-title">
+  <h2 id="nc-title">New campaign</h2>
+  <form method="post">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label>Name <input name="name" required placeholder="Spring single"></label>
+    <div class="row">
+      <label>Starts <input type="date" name="starts"></label>
+      <label>Ends <input type="date" name="ends"></label>
+    </div>
+    <label>Brief <textarea name="brief" rows="3" placeholder="What is the release, key dates, tone, what to avoid"></textarea></label>
+    <div class="formfoot"><button type="button" class="outline" data-close>Cancel</button><button>Create campaign</button></div>
+  </form>
+</dialog>
+{% endblock %}

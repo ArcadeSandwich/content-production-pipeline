@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, status, empty with context %}
+{% block title %}{{ k.name }}{% endblock %}
+{% block body %}
+<a class="back" href="{{ url_for('campaigns') }}">{{ icon('arrow-left') }}Campaigns</a>
+<div class="pagehead">
+  <div>
+    <h1>{{ k.name }}</h1>
+    <p class="sub">{{ k.starts or '?' }} → {{ k.ends or '?' }} · {{ posts|length }} post{{ '' if posts|length == 1 else 's' }}</p>
+  </div>
+  <div class="actions">
+    <a class="btn outline" href="{{ url_for('posts', campaign=k.id, view='calendar') }}">{{ icon('calendar-days') }}See on the calendar</a>
+    <a class="btn" href="{{ url_for('new_post', campaign=k.id) }}">{{ icon('plus') }}Post in this campaign</a>
+  </div>
+</div>
+<div class="grid">
+  <section class="card">
+    <div class="cardhead"><h2>{{ icon('file') }}Posts in this campaign</h2></div>
+    <div class="rows">
+    {% for p in posts %}
+    <a class="postrow sched" href="{{ url_for('post', post_id=p.id) }}">
+      <span class="lead">{{ icon('calendar-clock') }}</span>
+      <span class="what"><strong>{{ p.title }}</strong></span>
+      <span class="when">{{ to_oslo(p.publish_at) or 'No time set' }}</span>
+      {{ status(p.status) }}
+    </a>
+    {% else %}{{ empty('file', 'No posts yet.') }}{% endfor %}
+    </div>
+  </section>
+  <section class="card">
+    <div class="cardhead"><h2>{{ icon('file') }}Brief</h2></div>
+    <form method="post">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <label>Name <input name="name" value="{{ k.name }}"></label>
+      <div class="row">
+        <label>Starts <input type="date" name="starts" value="{{ k.starts or '' }}"></label>
+        <label>Ends <input type="date" name="ends" value="{{ k.ends or '' }}"></label>
+      </div>
+      <label>Brief <textarea name="brief" rows="6">{{ k.brief }}</textarea></label>
+      <div class="formfoot"><button>{{ icon('save') }}Save</button></div>
+    </form>
+  </section>
+</div>
+{% endblock %}

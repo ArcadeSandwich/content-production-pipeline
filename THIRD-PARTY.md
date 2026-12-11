@@ -14,4 +14,14 @@ Every library, model and outside program this project uses. None of these licenc
 | tzdata | 2026.6 | Apache-2.0 | Time zone data (Oslo time) on Windows |
 | FFmpeg / ffprobe | 9.0.2 (existing build on this PC) | LGPL/GPL | Separate program, called to read video size and shape. Not bundled or shipped with our code. |
 
+Prototype 3.1 interface (files copied into `prototype3_1/static`, nothing installed):
+
+| Name | Version | Licence | How we use it |
+|---|---|---|---|
+| Inter (font) | 4.1 | SIL Open Font License 1.1 | The interface font. `static/fonts/InterVariable.woff2`, licence in `static/fonts/Inter-LICENSE.txt` |
+| Lucide (icons) | 1.89.0 | ISC (some icons MIT, from Feather) | 66 icons in `static/icons/icons.svg`, licence in `static/icons/LICENSE-lucide.txt` |
+| shadcn/ui (design only) | 2026 | MIT | Colours, sizes and spacing copied as CSS values in `static/tokens.css` (credit kept there). No code used |
+
+Looked at for ideas only, no code copied: Radix UI and Headless UI (MIT, how menus and dialogs should behave), Magic UI (MIT, motion ideas). React Bits was read but **not used**: its licence (MIT + Commons Clause) forbids selling its components, even in ported form.
+
 Development tool, not part of the app: REA (rea-agents 7.0.0, MIT), installed in C:\tools\rea.

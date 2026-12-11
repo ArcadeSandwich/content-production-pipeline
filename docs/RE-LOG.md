@@ -83,3 +83,12 @@ REPORT sent to Main PC on 2026-12-09.
   - Tasks, publishing packets and held handoffs (heavy for little value now).
   - Per-client team memberships with an approver tick (a bigger data change; worth doing before real clients).
 - Demo data: `python -m prototype3.demo`. Shared at https://mika-pc.tailc872f1.ts.net:10000 (tailnet only).
+
+## 2026-12-11: Prototype 3.1, a new look for Prototype 3
+- Built by the fork chat. Same pages, buttons and logic as Prototype 3; only the look is new. Its own folder `prototype3_1/`, port 8110, demo data with `python -m prototype3_1.demo`.
+- Style: the shadcn/ui look redone in plain CSS (no React, nothing installed), Inter font, Lucide icons, light and dark mode.
+- Desktop: a left menu that can fold; top bar with + Post, bell, light/dark and "Acting as"; the P1 / P2 / P3 / 3.1 switch at the bottom of the menu.
+- Phone: a bottom tab bar, the menu slides in from the left, the calendar becomes a day list, and the artist gets fixed Approve / Request changes buttons.
+- The ten design repos the Admin linked were checked by subagents first: no malware and no hidden instructions found. Licences are in THIRD-PARTY.md.
+- Its own sign-in cookie (`p31_session`), so switching between prototypes on one address does not mix up who you are acting as.
+- Not fixed yet, on purpose: the security problems found in the Prototype 3 review (editors see every client, uploaded HTML runs in the browser, a manager can approve for the artist).

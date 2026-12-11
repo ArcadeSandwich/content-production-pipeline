@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon with context %}
+{% block title %}{{ 'Edit post' if post else 'New post' }}{% endblock %}
+{% block body %}
+{% if post %}<a class="back" href="{{ url_for('post', post_id=post.id) }}">{{ icon('arrow-left') }}Back to the post</a>{% endif %}
+<div class="pagehead">
+  <div>
+    <h1>{{ 'Edit post' if post else 'Post' }}{% if cur_client %} <span class="muted" style="font-weight:400">for {{ cur_client.name }}</span>{% endif %}</h1>
+    <p class="sub">{{ 'Change what the artist will see.' if post else 'Pick a video, write the caption, choose where it goes.' }}</p>
+  </div>
+</div>
+{% if post and post.status in ('in_review', 'approved', 'changes_requested') %}
+<div class="alert warn">{{ icon('alert') }}<div>This post has been sent for review. Saving a change makes the review outdated, and it must be approved again.</div></div>
+{% endif %}
+<form method="post">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <section class="card formsec">
+    <h2>{{ icon('film') }}Video and text</h2>
+    <p class="sub">What the artist reviews and the audience sees.</p>
+    <label>Video
+      <select name="version_id" required>
+        <option value="">Choose a video version…</option>
+        {% for v in versions %}
+        <option value="{{ v.id }}" {{ 'selected' if v.id == preselect }}>
+          {{ v.client_name }} · {{ v.title }} · {{ 'RAW' if v.number == 0 else 'v' ~ v.number }} · {{ v.orientation }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Title <input name="title" value="{{ post.title if post else '' }}" required></label>
+    <label>Caption or description <textarea name="caption" rows="5" placeholder="New single out Friday">{{ post.caption if post else '' }}</textarea></label>
+  </section>
+
+  <section class="card formsec">
+    <h2>{{ icon('calendar-clock') }}When and where</h2>
+    <p class="sub">Times are Oslo time.</p>
+    <div class="row">
+      <label>Publish time <input type="datetime-local" name="publish_at" value="{{ publish_input }}"></label>
+      <label>Campaign <select name="campaign_id">
+        <option value="">No campaign</option>
+        {% for c in campaigns %}<option value="{{ c.id }}" {{ 'selected' if c.id == campaign_pre }}>{{ c.name }}</option>{% endfor %}
+      </select></label>
+    </div>
+  </section>
+
+  <section class="card formsec">
+    <h2>{{ icon('send') }}Platforms</h2>
+    <p class="sub">Tick a platform to open its own settings. Posting is simulated in this prototype.</p>
+    <div class="pfboxes">
+      {% for key, spec in PLATFORMS.items() %}
+      {% set on = key in chosen %}
+      <details class="pfbox" {{ 'open' if on }}>
+        <summary>
+          <label class="check"><input type="checkbox" name="pf_{{ key }}" {{ 'checked' if on }}
+                 onchange="this.closest('details').open = this.checked"> {{ spec.label }}</label>
+          {% if spec.route == 'phone' %}<span class="tag">via phone</span>{% endif %}
+        </summary>
+        {% for name, label, kind, choices in spec.options %}
+          {% set val = chosen.get(key, {}).get(name) %}
+          {% if kind == 'select' %}
+          <label>{{ label }} <select name="pf_{{ key }}_{{ name }}">
+            {% for ch in choices %}<option {{ 'selected' if val == ch }}>{{ ch }}</option>{% endfor %}</select></label>
+          {% elif kind == 'check' %}
+          <label class="check"><input type="checkbox" name="pf_{{ key }}_{{ name }}" {{ 'checked' if val }}> {{ label }}</label>
+          {% else %}
+          <label>{{ label }} <input name="pf_{{ key }}_{{ name }}" value="{{ val or '' }}"></label>
+          {% endif %}
+        {% else %}
+          <p class="muted small">{{ 'The client saves the video to their phone and posts it themselves.' if spec.route == 'phone' else 'No extra settings.' }}</p>
+        {% endfor %}
+      </details>
+      {% endfor %}
+    </div>
+    <div class="formfoot">
+      {% if post %}<a class="btn outline" href="{{ url_for('post', post_id=post.id) }}">Cancel</a>{% endif %}
+      <button>{{ icon('save') }}{{ 'Save changes' if post else 'Create draft' }}</button>
+    </div>
+  </section>
+</form>
+{% endblock %}

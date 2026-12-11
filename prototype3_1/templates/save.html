@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon with context %}
+{% block title %}Save to phone{% endblock %}
+{% block body %}
+<section class="card narrow" style="text-align:center">
+  <span class="avatar" style="width:3rem;height:3rem;margin:0 auto .75rem">{{ icon('download', 'lg') }}</span>
+  <h1>Save to phone</h1>
+  <p><strong>{{ v.asset_title }}</strong> · {{ 'RAW' if v.number == 0 else 'v' ~ v.number }}</p>
+  <p class="muted small">{{ '%.1f' % (v.size / 1048576) }} MB · original file, not compressed</p>
+  <button id="share" class="lg block" style="margin-top:1rem">{{ icon('download') }}Save video</button>
+  <p><a id="dl" class="link small" href="{{ url_for('media', version_id=v.id, download=1) }}">Or download the file directly</a></p>
+  <p id="msg" class="muted small" role="status"></p>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+// On phones, "Save video" opens the phone's own share sheet (Save Video / Save to Files / send to an app).
+// The file is the original upload: no re-encoding, no quality loss.
+document.getElementById('share').addEventListener('click', async () => {
+  const msg = document.getElementById('msg');
+  const url = {{ url_for('media', version_id=v.id)|tojson }};
+  const name = {{ v.filename|tojson }};
+  try {
+    if (!navigator.canShare) throw new Error('no share');
+    msg.textContent = 'Preparing the video…';
+    const blob = await (await fetch(url)).blob();
+    const file = new File([blob], name, { type: blob.type || 'video/mp4' });
+    if (!navigator.canShare({ files: [file] })) throw new Error('no file share');
+    await navigator.share({ files: [file] });
+    msg.textContent = '';
+  } catch (e) {
+    if (e.name === 'AbortError') { msg.textContent = ''; return; }
+    msg.textContent = 'This browser can\'t open the save menu, so the file is downloading instead.';
+    window.location = document.getElementById('dl').href;
+  }
+});
+</script>
+{% endblock %}

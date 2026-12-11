@@ -1,0 +1,120 @@
+/*
+ * Design tokens for Prototype 3.1.
+ * Colour, radius and size values are derived from shadcn/ui (new-york-v4 theme):
+ *   MIT License, Copyright (c) 2023 shadcn. https://github.com/shadcn-ui/ui
+ *   Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+ *   associated documentation files (the "Software"), to deal in the Software without restriction, including
+ *   without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ *   copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the
+ *   following conditions: The above copyright notice and this permission notice shall be included in all
+ *   copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ *   ANY KIND, EXPRESS OR IMPLIED. (Full text in THIRD-PARTY.md.)
+ * Our own additions: the violet brand accent, status colours and motion values.
+ * Font: Inter 4.1, SIL Open Font License 1.1 (static/fonts/Inter-LICENSE.txt).
+ */
+@font-face {
+  font-family: "Inter";
+  src: url("fonts/InterVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+
+  --radius: .625rem;
+  --radius-sm: calc(var(--radius) * .6);
+  --radius-md: calc(var(--radius) * .8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+
+  --background: oklch(1 0 0);
+  --foreground: oklch(.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(.145 0 0);
+  --popover: oklch(1 0 0);
+  --primary: oklch(.205 0 0);
+  --primary-foreground: oklch(.985 0 0);
+  --secondary: oklch(.97 0 0);
+  --secondary-foreground: oklch(.205 0 0);
+  --muted: oklch(.97 0 0);
+  --muted-foreground: oklch(.556 0 0);
+  --accent: oklch(.97 0 0);
+  --accent-foreground: oklch(.205 0 0);
+  --destructive: oklch(.577 .245 27.325);
+  --border: oklch(.922 0 0);
+  --input: oklch(.922 0 0);
+  --ring: oklch(.708 0 0);
+  --sidebar: oklch(.985 0 0);
+  --sidebar-border: oklch(.922 0 0);
+
+  /* our additions */
+  --page: oklch(.985 0 0);
+  --brand: oklch(.541 .247 293);
+  --brand-soft: oklch(.541 .247 293 / 10%);
+  --brand-foreground: oklch(.985 0 0);
+  --success: oklch(.6 .15 150);
+  --success-soft: oklch(.6 .15 150 / 12%);
+  --success-ink: oklch(.42 .11 150);
+  --warning: oklch(.75 .16 75);
+  --warning-soft: oklch(.8 .16 85 / 20%);
+  --warning-ink: oklch(.47 .11 60);
+  --danger-soft: oklch(.577 .245 27.325 / 10%);
+  --danger-ink: oklch(.5 .2 27);
+  --info: oklch(.6 .17 250);
+  --info-soft: oklch(.6 .17 250 / 12%);
+  --info-ink: oklch(.45 .15 255);
+  --orange-soft: oklch(.7 .18 50 / 16%);
+  --orange-ink: oklch(.5 .15 45);
+  --violet-soft: oklch(.541 .247 293 / 12%);
+  --violet-ink: oklch(.45 .2 293);
+  --mark: oklch(.65 .2 45);
+
+  --shadow-xs: 0 1px 2px 0 oklch(0 0 0 / 5%);
+  --shadow-sm: 0 1px 3px 0 oklch(0 0 0 / 8%), 0 1px 2px -1px oklch(0 0 0 / 8%);
+  --shadow-lg: 0 10px 30px -8px oklch(0 0 0 / 25%), 0 4px 10px -4px oklch(0 0 0 / 10%);
+  --focus: 0 0 0 3px oklch(.708 0 0 / 50%);
+
+  --ease-out: cubic-bezier(.2, .8, .2, 1);
+  --dur: 180ms;
+  --sidebar-w: 16rem;
+  --topbar-h: 3.5rem;
+  --tabbar-h: 4rem;
+}
+
+/* base.html sets data-theme before the page paints: the saved choice, else the device setting. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: oklch(.145 0 0);
+  --foreground: oklch(.985 0 0);
+  --card: oklch(.205 0 0);
+  --card-foreground: oklch(.985 0 0);
+  --popover: oklch(.205 0 0);
+  --primary: oklch(.922 0 0);
+  --primary-foreground: oklch(.205 0 0);
+  --secondary: oklch(.269 0 0);
+  --secondary-foreground: oklch(.985 0 0);
+  --muted: oklch(.269 0 0);
+  --muted-foreground: oklch(.708 0 0);
+  --accent: oklch(.269 0 0);
+  --accent-foreground: oklch(.985 0 0);
+  --destructive: oklch(.704 .191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(.556 0 0);
+  --sidebar: oklch(.205 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --page: oklch(.145 0 0);
+  --brand: oklch(.7 .17 293);
+  --brand-soft: oklch(.7 .17 293 / 16%);
+  --success-ink: oklch(.8 .13 150);
+  --warning-ink: oklch(.85 .13 85);
+  --danger-ink: oklch(.78 .15 25);
+  --info-ink: oklch(.8 .11 250);
+  --orange-ink: oklch(.82 .12 55);
+  --violet-ink: oklch(.82 .12 293);
+  --shadow-lg: 0 10px 30px -8px oklch(0 0 0 / 60%);
+}

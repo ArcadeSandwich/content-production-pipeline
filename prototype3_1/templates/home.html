@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, status, initials, empty with context %}
+{% block title %}Home{% endblock %}
+{% block body %}
+<div class="pagehead">
+  <div>
+    <h1>Home</h1>
+    <p class="sub">Everything across all clients. Times are Oslo time.</p>
+  </div>
+  <div class="actions"><a class="btn" href="{{ url_for('new_post') }}">{{ icon('plus') }}New post</a></div>
+</div>
+
+{% set week_total = namespace(n=0) %}{% for d in days %}{% set week_total.n = week_total.n + (week[d]|length) %}{% endfor %}
+<div class="stats">
+  <div class="card stat rise" style="--i:0"><div class="label">Needs your attention {{ icon('alert') }}</div>
+    <div class="value" data-count="{{ attention|length }}">{{ attention|length }}</div><div class="hint">late, blocked or not sent</div></div>
+  <div class="card stat rise" style="--i:1"><div class="label">Waiting for the artist {{ icon('hourglass') }}</div>
+    <div class="value" data-count="{{ waiting|length }}">{{ waiting|length }}</div><div class="hint">sent for approval</div></div>
+  <div class="card stat rise" style="--i:2"><div class="label">Going out this week {{ icon('calendar-clock') }}</div>
+    <div class="value" data-count="{{ week_total.n }}">{{ week_total.n }}</div><div class="hint">next 7 days</div></div>
+  <div class="card stat rise" style="--i:3"><div class="label">Clients {{ icon('users') }}</div>
+    <div class="value" data-count="{{ cards|length }}">{{ cards|length }}</div><div class="hint">active workspaces</div></div>
+</div>
+
+{% macro postline(p, note=None, kind='', lead='file', i=0) %}
+<a class="postrow {{ kind }} rise" style="--i:{{ i }}" href="{{ url_for('post', post_id=p.id) }}">
+  <span class="lead">{{ icon(lead) }}</span>
+  <span class="what"><strong>{{ p.title }}</strong>
+    <span class="note">{{ p.client_name }}{% if note %} · {{ note }}{% endif %}</span></span>
+  {{ status(p.status) }}
+</a>
+{% endmacro %}
+
+<div class="grid">
+  <section class="card">
+    <div class="cardhead"><h2>{{ icon('alert') }}Needs your attention</h2>{% if attention %}<span class="badge">{{ attention|length }}</span>{% endif %}</div>
+    <div class="rows">
+    {% for p, note, kind in attention %}{{ postline(p, note, 'k-' ~ kind, 'alert' if kind == 'warn' else ('circle-check' if kind == 'go' else 'info'), loop.index) }}
+    {% else %}{{ empty('circle-check', 'Nothing needs you right now.') }}{% endfor %}
+    </div>
+  </section>
+  <section class="card">
+    <div class="cardhead"><h2>{{ icon('hourglass') }}Waiting for the artist</h2>{% if waiting %}<span class="badge">{{ waiting|length }}</span>{% endif %}</div>
+    <div class="rows">
+    {% for p in waiting %}{{ postline(p, 'Sent ' ~ to_oslo(p.updated), 'k-info', 'send', loop.index) }}
+    {% else %}{{ empty('inbox', 'No posts are waiting for approval.') }}{% endfor %}
+    </div>
+  </section>
+</div>
+
+<section class="card">
+  <div class="cardhead"><h2>{{ icon('calendar-days') }}Coming up this week</h2>
+    <a class="btn ghost sm" href="{{ url_for('posts', view='calendar') }}">Open calendar {{ icon('chevron-right') }}</a></div>
+  <div class="week">
+    {% for d in days %}
+    <div class="day {{ 'today' if loop.first }}">
+      <div class="dname">{{ 'Today' if loop.first else d.strftime('%a %d') }}</div>
+      <div>
+      {% for p in week[d] %}
+        <a class="chip s-{{ p.status }}" href="{{ url_for('post', post_id=p.id) }}" title="{{ STATUS_LABEL[p.status] }}">
+          <b>{{ oslo_time(p.publish_at) }}</b> {{ p.title }}<span class="muted"> · {{ p.client_name }}</span></a>
+      {% else %}<span class="muted small">–</span>{% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="card" style="background:transparent;border:0;box-shadow:none;padding:0">
+  <div class="cardhead" style="margin-top:.5rem"><h2>{{ icon('folder') }}Clients</h2></div>
+  <div class="cards">
+    {% for k in cards %}
+    <a class="card ccard rise" style="--i:{{ loop.index }}" href="{{ url_for('library', client=k.c.id) }}">
+      <span class="top"><span class="avatar">{{ initials(k.c.name) }}</span><strong>{{ k.c.name }}</strong></span>
+      <span class="line">{{ icon('film') }}{{ k.videos }} video{{ '' if k.videos == 1 else 's' }}</span>
+      <span class="line">{{ icon('hourglass') }}{{ k.review }} waiting for approval</span>
+      <span class="line">{{ icon('calendar-clock') }}{% if k.next %}Next: {{ k.next.title }}, {{ to_oslo(k.next.publish_at) }}{% else %}Nothing scheduled{% endif %}</span>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+
+{% if recent %}
+<section class="card">
+  <div class="cardhead"><h2>{{ icon('activity') }}Latest activity</h2>
+    {% if g.user.role == 'manager' %}<a class="btn ghost sm" href="{{ url_for('activity') }}">See all {{ icon('chevron-right') }}</a>{% endif %}</div>
+  <ul class="feed">
+    {% for a in recent %}
+    <li><span class="avatar">{{ initials(a.name or 'Someone') }}</span>
+      <span>{% if a.link %}<a href="{{ a.link }}">{% endif %}<strong>{{ a.name or 'Someone' }}</strong> {{ a.text }}{% if a.link %}</a>{% endif %}</span>
+      <time>{{ to_oslo(a.created) }}</time></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}
