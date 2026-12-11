@@ -19,6 +19,16 @@
     sideBtn.setAttribute('aria-expanded', String(!on));
   });
 
+  // ----- dropdown menus (native popover): place under the button that opens them -----
+  document.querySelectorAll('[popover].menu').forEach(m => m.addEventListener('beforetoggle', e => {
+    if (e.newState !== 'open') return;
+    const b = document.querySelector(`[popovertarget="${m.id}"]`);
+    if (!b) return;
+    const r = b.getBoundingClientRect(), w = Math.min(288, innerWidth - 16);
+    m.style.top = (r.bottom + 6) + 'px';
+    m.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
+  }));
+
   // ----- open / close native dialogs: data-open="id", data-close -----
   document.addEventListener('click', e => {
     const opener = e.target.closest('[data-open]');

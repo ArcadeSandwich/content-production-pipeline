@@ -58,14 +58,40 @@ html.side-collapsed .side .navlink { justify-content: center; padding: .35rem; }
 .protoswitch a:hover { color: var(--foreground); }
 .protoswitch a.on { background: var(--background); color: var(--foreground); box-shadow: var(--shadow-xs); }
 
-.topbar { position: sticky; top: 0; z-index: 20; height: var(--topbar-h); display: flex; align-items: center; gap: .5rem;
-          padding: 0 1rem; background: color-mix(in oklch, var(--page) 85%, transparent); backdrop-filter: blur(8px);
+.topbar { position: sticky; top: 0; z-index: 20; min-height: var(--topbar-h); display: flex; flex-wrap: wrap; align-items: center; gap: .5rem;
+          padding: .55rem 1rem; background: color-mix(in oklch, var(--page) 85%, transparent); backdrop-filter: blur(8px);
           border-bottom: 1px solid var(--border); }
 .topbar .crumbs { flex: 1; min-width: 0; display: flex; align-items: center; gap: .4rem; font-size: .875rem; color: var(--muted-foreground);
                   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .topbar .crumbs b { color: var(--foreground); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
 .topbar .who select { width: auto; max-width: 15rem; height: 2.25rem; }
 .topbar .phone-brand { display: none; }
+.topbar .grow { flex: 1; }
+
+/* client picker: a rounded pill that opens the client list (native popover) */
+.clientpill { display: inline-flex; align-items: center; gap: .5rem; height: 2.4rem; max-width: 16rem; padding: 0 .75rem 0 .3rem;
+              border-radius: 99px; border: 1px solid var(--border); background: var(--background); color: var(--foreground);
+              font: 600 .875rem var(--font-sans); text-decoration: none; box-shadow: var(--shadow-xs); cursor: pointer; }
+.clientpill:hover { background: var(--accent); opacity: 1; }
+.clientpill .avatar, .menuitem .avatar { width: 1.8rem; height: 1.8rem; font-size: .7rem; }
+.clientpill .cname, .menuitem .cname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.clientpill .icon { color: var(--muted-foreground); }
+.clientpill:has(+ .clientnav) { margin-right: .25rem; }
+.clientnav { display: flex; gap: .15rem; padding-left: .75rem; border-left: 1px solid var(--border); }
+.clientnav a { display: inline-flex; align-items: center; height: 2.1rem; padding: 0 .8rem; border-radius: var(--radius-md);
+               font-size: .875rem; font-weight: 500; color: var(--muted-foreground); text-decoration: none; white-space: nowrap;
+               transition: background var(--dur), color var(--dur); }
+.clientnav a:hover { color: var(--foreground); background: var(--accent); }
+.clientnav a.on { color: var(--foreground); background: var(--accent); box-shadow: inset 0 -2px 0 var(--brand); }
+.menu { position: fixed; inset: auto; margin: 0; width: min(18rem, calc(100vw - 1rem)); padding: .35rem; border: 1px solid var(--border);
+        border-radius: var(--radius-lg); background: var(--popover); color: var(--foreground); box-shadow: var(--shadow-lg); }
+.menu:popover-open { animation: pop 160ms var(--ease-out); }
+.menulabel { font-size: .72rem; font-weight: 500; color: var(--muted-foreground); padding: .4rem .6rem .3rem; }
+.menuitem { display: flex; align-items: center; gap: .6rem; min-height: 2.5rem; padding: .3rem .6rem; border-radius: var(--radius-md);
+            text-decoration: none; color: var(--foreground); font-weight: 500; }
+.menuitem:hover, .menuitem:focus-visible { background: var(--accent); }
+.menuitem.on .icon { color: var(--brand); }
+.menusep { height: 1px; background: var(--border); margin: .35rem -.35rem; }
 .bell { position: relative; }
 .bell .dot { position: absolute; top: .3rem; right: .3rem; min-width: 1rem; height: 1rem; padding: 0 .25rem; border-radius: 99px;
              background: var(--destructive); color: #fff; font-size: .65rem; font-weight: 700; display: grid; place-items: center; }
@@ -407,6 +433,9 @@ input.copy { font: 400 .75rem var(--font-mono); height: 2rem; }
 }
 
 /* ---------- tablet ---------- */
+@media (max-width: 1100px) {
+  .clientnav { order: 20; flex-basis: 100%; border-left: 0; padding: .4rem 0 0; margin-top: .1rem; border-top: 1px solid var(--border); }
+}
 @media (max-width: 1024px) {
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grid.wide-left, .postgrid { grid-template-columns: minmax(0, 1fr); }
@@ -416,10 +445,12 @@ input.copy { font: 400 .75rem var(--font-mono); height: 2rem; }
 @media (max-width: 767px) {
   .shell, html.side-collapsed .shell:not(.no-side) { grid-template-columns: minmax(0, 1fr); }
   .shell > .side { display: none; }
-  .topbar { padding: 0 .75rem; padding-top: env(safe-area-inset-top); }
+  .topbar { padding: calc(.5rem + env(safe-area-inset-top)) .75rem .5rem; gap: .4rem; }
+  .clientpill { flex: 1 1 auto; max-width: none; min-width: 0; }
+  .clientnav { overflow-x: auto; scrollbar-width: none; }
+  .clientnav a { flex: 1; justify-content: center; }
   .topbar .phone-brand { display: flex; align-items: center; gap: .5rem; font-weight: 650; text-decoration: none; }
   .topbar .crumbs, .topbar .desk-only, .topbar #sidetoggle { display: none; }
-  .topbar .spacer { flex: 1; }
   .topbar .who select { max-width: 9.5rem; font-size: .75rem; padding-left: .5rem; }
   main { padding: 1rem 1rem calc(var(--tabbar-h) + 2rem + env(safe-area-inset-bottom)); }
   h1 { font-size: 1.3rem; }

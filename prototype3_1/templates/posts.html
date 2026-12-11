@@ -7,7 +7,7 @@
 <div class="pagehead">
   <div>
     <h1>{{ 'Schedule' if staff else 'All posts' }}</h1>
-    <p class="sub">Times are Oslo time.</p>
+    <p class="sub">{% if staff and cur_client %}Posts for {{ cur_client.name }}. {% endif %}Times are Oslo time.</p>
   </div>
   {% if staff %}<div class="actions"><a class="btn" href="{{ url_for('new_post') }}">{{ icon('plus') }}New post</a></div>{% endif %}
 </div>

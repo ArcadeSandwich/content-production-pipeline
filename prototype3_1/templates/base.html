@@ -1,4 +1,4 @@
-{% from "_ui.html" import icon with context %}<!DOCTYPE html>
+{% from "_ui.html" import icon, initials with context %}<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -17,8 +17,12 @@
 {% set user = g.user %}
 {% set ep = request.endpoint %}
 {% set staff = user and user.role in ('manager', 'editor') %}
+{# The client the staff member is working in: the last one chosen, else the first. #}
+{% set cc = (cur_client or (side_clients[0] if side_clients else None)) if staff else None %}
+{# Switching client keeps you in the same section where that makes sense. #}
+{% set sw_ep = 'posts' if ep in ('posts', 'post', 'edit_post') else ('campaigns' if ep in ('campaigns', 'campaign') else ('new_post' if ep == 'new_post' else 'library')) %}
 <body class="{% block bodyclass %}{% endblock %}">
-{% macro sidenav() %}
+{% macro sidenav(phone=False) %}
   <a class="brand" href="{{ url_for('home') }}">
     <span class="logo">{{ icon('clapperboard') }}</span>
     <span>Content pipeline<span class="ver">Prototype 3.1</span></span>
@@ -26,22 +30,7 @@
   {% if staff %}
     <a href="{{ url_for('home') }}" class="navlink {{ 'on' if ep == 'home' }}">{{ icon('home') }}<span>Home</span></a>
     <a href="{{ url_for('notifications') }}" class="navlink {{ 'on' if ep == 'notifications' }}">{{ icon('bell') }}<span>Notifications</span>{% if unread %}<span class="count">{{ unread }}</span>{% endif %}</a>
-    <div class="navlabel">Clients</div>
-    {% for c in side_clients %}
-      {% set open = in_client and cur_client and c.id == cur_client.id %}
-      <a href="{{ url_for('library', client=c.id) }}" class="navlink {{ 'on' if open and ep in ('library', 'asset') }}" title="{{ c.name }}">{{ icon('folder') }}<span>{{ c.name }}</span></a>
-      {% if open %}
-      <div class="navsub">
-        <a href="{{ url_for('library', client=c.id) }}" class="navlink {{ 'on' if ep in ('library', 'asset') }}">{{ icon('film') }}<span>Library</span></a>
-        <a href="{{ url_for('posts', client=c.id) }}" class="navlink {{ 'on' if ep in ('posts', 'post', 'edit_post', 'new_post') }}">{{ icon('calendar-days') }}<span>Schedule</span></a>
-        <a href="{{ url_for('campaigns', client=c.id) }}" class="navlink {{ 'on' if ep in ('campaigns', 'campaign') }}">{{ icon('megaphone') }}<span>Campaigns</span></a>
-      </div>
-      {% endif %}
-    {% else %}
-      <p class="muted small" style="padding:0 .6rem">No clients yet.</p>
-    {% endfor %}
     {% if user.role == 'manager' %}
-      <a href="{{ url_for('team') }}#clients" class="navlink add">{{ icon('plus') }}<span>Add client</span></a>
       <div class="navlabel">Agency</div>
       <a href="{{ url_for('team') }}" class="navlink {{ 'on' if ep == 'team' }}">{{ icon('users') }}<span>Team</span></a>
       <a href="{{ url_for('activity') }}" class="navlink {{ 'on' if ep == 'activity' }}">{{ icon('activity') }}<span>Activity</span></a>
@@ -52,6 +41,15 @@
     <a href="{{ url_for('notifications') }}" class="navlink {{ 'on' if ep == 'notifications' }}">{{ icon('bell') }}<span>Notifications</span>{% if unread %}<span class="count">{{ unread }}</span>{% endif %}</a>
   {% endif %}
   <div class="foot">
+    {% if test_mode and phone %}
+    <form method="post" action="{{ url_for('act_as') }}" class="phone-only" title="Test mode: no sign-in. Pick who you are acting as.">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <div class="navlabel" style="padding-top:0">Test mode</div>
+      <select name="user_id" onchange="this.form.submit()" aria-label="Acting as (menu)">
+        {% for u in act_users %}<option value="{{ u.id }}" {{ 'selected' if u.id == user.id }}>{{ u.name }} · {{ u.role }}{% if u.client_name %} ({{ u.client_name }}){% endif %}</option>{% endfor %}
+      </select>
+    </form>
+    {% endif %}
     <div class="proto">
       <div class="navlabel" style="padding-top:0">Compare prototypes</div>
       <nav class="protoswitch" aria-label="Switch prototype">
@@ -68,20 +66,30 @@
     <header class="topbar">
       <button id="sidetoggle" type="button" class="ghost icon-only" aria-label="Collapse or expand the menu" aria-expanded="true">{{ icon('panel-left') }}</button>
       <button type="button" class="ghost icon-only phone-only" data-open="drawer" aria-label="Open menu">{{ icon('menu') }}</button>
-      <a class="phone-brand" href="{{ url_for('home') }}"><span class="brand"><span class="logo" style="width:1.6rem;height:1.6rem">{{ icon('clapperboard') }}</span></span></a>
-      <div class="crumbs">
-        {% if staff and in_client and cur_client %}<span>{{ cur_client.name }}</span>{{ icon('chevron-right') }}{% endif %}
-        <b>{{ self.title() }}</b>
-      </div>
-      <span class="spacer phone-only"></span>
       {% if staff %}
-        <a class="btn sm desk-only" href="{{ url_for('new_post', client=cur_client.id) if in_client and cur_client else url_for('new_post') }}">{{ icon('plus') }}Post</a>
+        {% if cc %}
+        <button type="button" class="clientpill" popovertarget="clientmenu" aria-haspopup="menu" title="Switch client">
+          <span class="avatar">{{ initials(cc.name) }}</span><span class="cname">{{ cc.name }}</span>{{ icon('chevron-down') }}</button>
+        <nav class="clientnav" aria-label="{{ cc.name }}">
+          <a href="{{ url_for('library', client=cc.id) }}" class="{{ 'on' if ep in ('library', 'asset') }}">Library</a>
+          <a href="{{ url_for('posts', client=cc.id) }}" class="{{ 'on' if ep in ('posts', 'post', 'edit_post', 'new_post') }}">Schedule</a>
+          <a href="{{ url_for('campaigns', client=cc.id) }}" class="{{ 'on' if ep in ('campaigns', 'campaign') }}">Campaigns</a>
+        </nav>
+        {% else %}
+        <a class="clientpill" href="{{ url_for('team') }}#clients">{{ icon('plus') }}<span class="cname">Add your first client</span></a>
+        {% endif %}
+        <span class="grow"></span>
+        <a class="btn sm desk-only" href="{{ url_for('new_post', client=cc.id) if cc else url_for('new_post') }}">{{ icon('plus') }}Post</a>
+      {% else %}
+        <a class="phone-brand" href="{{ url_for('home') }}"><span class="brand"><span class="logo" style="width:1.6rem;height:1.6rem">{{ icon('clapperboard') }}</span></span></a>
+        <div class="crumbs"><b>{{ self.title() }}</b></div>
+        <span class="grow phone-only"></span>
       {% endif %}
       <a class="btn ghost icon-only bell desk-only" href="{{ url_for('notifications') }}" aria-label="Notifications{% if unread %}, {{ unread }} unread{% endif %}">
         {{ icon('bell') }}{% if unread %}<span class="dot">{{ unread }}</span>{% endif %}</a>
       <button type="button" class="ghost icon-only" data-theme-toggle aria-label="Switch light or dark mode">{{ icon('moon') }}</button>
       {% if test_mode %}
-      <form method="post" action="{{ url_for('act_as') }}" class="who" title="Test mode: no sign-in. Pick who you are acting as.">
+      <form method="post" action="{{ url_for('act_as') }}" class="who desk-only" title="Test mode: no sign-in. Pick who you are acting as.">
         <input type="hidden" name="csrf" value="{{ csrf_token() }}">
         <select name="user_id" onchange="this.form.submit()" aria-label="Acting as">
           {% for u in act_users %}<option value="{{ u.id }}" {{ 'selected' if u.id == user.id }}>Acting as {{ u.name }} · {{ u.role }}{% if u.client_name %} ({{ u.client_name }}){% endif %}</option>{% endfor %}
@@ -102,13 +110,26 @@
 </div>
 
 {% if user %}
-<dialog id="drawer" class="drawer" aria-label="Menu">{{ sidenav() }}</dialog>
+<dialog id="drawer" class="drawer" aria-label="Menu">{{ sidenav(phone=True) }}</dialog>
+{% if cc %}
+<div id="clientmenu" popover class="menu" role="menu" aria-label="Switch client">
+  <div class="menulabel">Switch client</div>
+  {% for c in side_clients %}
+  <a role="menuitem" href="{{ url_for(sw_ep, client=c.id) }}" class="menuitem {{ 'on' if c.id == cc.id }}" {{ 'aria-current=true' if c.id == cc.id }}>
+    <span class="avatar">{{ initials(c.name) }}</span><span class="cname">{{ c.name }}</span>{% if c.id == cc.id %}{{ icon('check') }}{% endif %}</a>
+  {% endfor %}
+  {% if user.role == 'manager' %}
+  <div class="menusep"></div>
+  <a role="menuitem" href="{{ url_for('team') }}#clients" class="menuitem">{{ icon('plus') }}<span class="cname">Add client</span></a>
+  {% endif %}
+</div>
+{% endif %}
 <nav class="tabbar" aria-label="Quick menu">
   {% if staff %}
     <a href="{{ url_for('home') }}" class="{{ 'on' if ep == 'home' }}">{{ icon('home') }}Home</a>
-    <a href="{{ url_for('posts', client=cur_client.id) if in_client and cur_client else url_for('posts') }}" class="{{ 'on' if ep in ('posts', 'post', 'edit_post') }}">{{ icon('calendar-days') }}Schedule</a>
-    <a href="{{ url_for('new_post', client=cur_client.id) if in_client and cur_client else url_for('new_post') }}" class="plus" aria-label="New post">{{ icon('plus') }}</a>
-    <a href="{{ url_for('library', client=cur_client.id) if in_client and cur_client else url_for('library') }}" class="{{ 'on' if ep in ('library', 'asset') }}">{{ icon('film') }}Library</a>
+    <a href="{{ url_for('posts', client=cc.id) if cc else url_for('posts') }}" class="{{ 'on' if ep in ('posts', 'post', 'edit_post') }}">{{ icon('calendar-days') }}Schedule</a>
+    <a href="{{ url_for('new_post', client=cc.id) if cc else url_for('new_post') }}" class="plus" aria-label="New post">{{ icon('plus') }}</a>
+    <a href="{{ url_for('library', client=cc.id) if cc else url_for('library') }}" class="{{ 'on' if ep in ('library', 'asset') }}">{{ icon('film') }}Library</a>
   {% else %}
     <a href="{{ url_for('home') }}" class="{{ 'on' if ep == 'home' }}">{{ icon('inbox') }}To review</a>
     <a href="{{ url_for('posts') }}" class="{{ 'on' if ep in ('posts', 'post') }}">{{ icon('list') }}All posts</a>

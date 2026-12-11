@@ -5,7 +5,7 @@
 <div class="pagehead">
   <div>
     <h1>Campaigns</h1>
-    <p class="sub">A campaign groups the posts for one release: a single, a tour, a launch.</p>
+    <p class="sub">{% if cur_client %}{{ cur_client.name }}: a{% else %}A{% endif %} campaign groups the posts for one release: a single, a tour, a launch.</p>
   </div>
   <div class="actions"><button type="button" data-open="newcamp">{{ icon('plus') }}New campaign</button></div>
 </div>
