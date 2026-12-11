@@ -12,9 +12,12 @@
 <header class="top">
   <a class="brand" href="{{ url_for('home') }}">Content pipeline <span class="tag">prototype 3</span></a>
   {% if user %}
-  <nav class="crumbs">
+  <nav class="clientnav">
     {% if in_client and cur_client %}
-      <span>{{ cur_client.name }}</span>
+      <span class="clientlabel"><small>Client</small>{{ cur_client.name }}</span>
+      <a href="{{ url_for('library', client=cur_client.id) }}" class="{{ 'on' if ep in ('library', 'asset') }}">Library</a>
+      <a href="{{ url_for('posts', client=cur_client.id) }}" class="{{ 'on' if ep in ('posts', 'post', 'edit_post', 'new_post') }}">Schedule</a>
+      <a href="{{ url_for('campaigns', client=cur_client.id) }}" class="{{ 'on' if ep in ('campaigns', 'campaign') }}">Campaigns</a>
     {% endif %}
   </nav>
   {% if user.role in ('manager', 'editor') %}
@@ -46,15 +49,8 @@
 
       <h3>Clients</h3>
       {% for c in side_clients %}
-        {% set open = in_client and cur_client and c.id == cur_client.id %}
-        <a href="{{ url_for('library', client=c.id) }}" class="client {{ 'open' if open }}">{{ c.name }}</a>
-        {% if open %}
-        <div class="sub">
-          <a href="{{ url_for('library', client=c.id) }}" class="{{ 'on' if ep in ('library', 'asset') }}">Library</a>
-          <a href="{{ url_for('posts', client=c.id) }}" class="{{ 'on' if ep in ('posts', 'post', 'edit_post', 'new_post') }}">Schedule</a>
-          <a href="{{ url_for('campaigns', client=c.id) }}" class="{{ 'on' if ep in ('campaigns', 'campaign') }}">Campaigns</a>
-        </div>
-        {% endif %}
+        <a href="{{ url_for('library', client=c.id) }}"
+           class="{{ 'on' if in_client and cur_client and c.id == cur_client.id }}">{{ c.name }}</a>
       {% else %}
         <p class="muted small">No clients yet.</p>
       {% endfor %}
