@@ -79,6 +79,14 @@ Uploads, databases and secret keys stay on the server in the folders below. Git 
 - `prototype3/instance/`
 - `prototype3_1/instance/`: `accounts.db` is the list of profiles, and `profiles/` has one folder per profile. `app.db` there is old test data from before profiles.
 
+The YouTube connections are outside the project, in the folder `.content-pipeline` in the home folder of the user that runs the website. See below.
+
+## YouTube
+Connecting YouTube only works after these steps. Until then the Settings page says the Google key is missing, and everything else works.
+1. The server's https address must be registered at Google. Tell the Admin the exact address: `https://YOUR-ADDRESS/prototype3.1/youtube/callback`. The Admin or the Content Engineer chat adds it to the key "Content pipeline website" in Google Cloud. The Admin then downloads the key file again, because it lists the registered addresses.
+2. The Admin puts that file on the server as `~/.content-pipeline/google-client.json`, in the home folder of the user that runs the website. It is a secret: never paste it in a chat, commit it or print it. On Linux: `chmod 700 ~/.content-pipeline` and `chmod 600 ~/.content-pipeline/google-client.json`.
+3. The same folder gets a `youtube` folder with one file per connected profile. Those files can be used to post to the channels, so keep them as private as passwords.
+
 ## Good to know
 - The login counts wrong passwords per visitor address, so the proxy must pass on `X-Forwarded-For`.
 - Do not edit the code on the server. Changed files block the updates. Ask the Content Engineer chat for changes.

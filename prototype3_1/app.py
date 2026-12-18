@@ -22,6 +22,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import db as dbmod
 from . import profiles as prof
+from . import youtube
 from .db import get_db
 from .media import probe, store_upload, stored_path
 from .platforms import PLATFORMS, read_platform_form
@@ -72,13 +73,16 @@ def media_dir():
     return str(prof.folder() / "media") if current_app.config["PROFILES"] else current_app.config["MEDIA_DIR"]
 
 
-def create_app(instance_dir=None, require_login=True, profiles=False):
+def create_app(instance_dir=None, require_login=True, profiles=False, google_dir=None):
     """require_login=False is the prototype test mode: no sign-in screen, every visitor
     acts as the first manager and can switch user from the header. The sign-in code
     stays in place; start with --require-login to use it again.
 
     profiles=True is how the website runs: everyone makes their own profile and only sees
-    their own things (see profiles.py). The old roles and shared data are not used then."""
+    their own things (see profiles.py). The old roles and shared data are not used then.
+
+    google_dir is the private folder with the Google key and the YouTube connections (see youtube.py).
+    Without it, YouTube can't be connected."""
     app = Flask(__name__, instance_path=str(Path(instance_dir).resolve()) if instance_dir else None,
                 instance_relative_config=True)
     inst = Path(app.instance_path)
@@ -96,6 +100,7 @@ def create_app(instance_dir=None, require_login=True, profiles=False):
         SESSION_COOKIE_SAMESITE="Lax",
         REQUIRE_LOGIN=require_login or profiles,
         PROFILES=profiles,
+        GOOGLE_DIR=str(google_dir) if google_dir else None,
     )
     if profiles:
         prof.setup(app)
@@ -503,6 +508,79 @@ def register_routes(app):
             prof.end()
         session.clear()
         return redirect(url_for("login"))
+
+    # ---------- settings: YouTube, password, other devices ----------
+
+    def profile_page(view):
+        """Only for someone logged in to a profile; these pages don't exist in the old test mode."""
+        @functools.wraps(view)
+        def wrapped(*args, **kwargs):
+            if not app.config["PROFILES"]:
+                abort(404)
+            return view(*args, **kwargs)
+        return login_required()(wrapped)
+
+    @app.route("/settings")
+    @profile_page
+    def settings():
+        return render_template("settings.html", profile_name=prof.current()["name"], others=prof.other_logins(),
+                               yt=youtube.for_page(prof.folder()), yt_ready=youtube.ready())
+
+    @app.route("/settings/password", methods=["POST"])
+    @profile_page
+    def change_password():
+        problem = prof.change_password(*(request.form.get(k, "") for k in ("old", "new", "again")))
+        flash(problem or "Your password is changed, and your other devices are logged out.")
+        return redirect(url_for("settings"))
+
+    @app.route("/settings/log-out-others", methods=["POST"])
+    @profile_page
+    def log_out_others():
+        prof.end_others()
+        flash("Your other devices are logged out.")
+        return redirect(url_for("settings"))
+
+    @app.route("/youtube/connect", methods=["POST"])
+    @profile_page
+    def youtube_connect():
+        try:
+            page, session["youtube"] = youtube.start(url_for("youtube_callback", _external=True))
+        except youtube.Problem as problem:
+            flash(str(problem))
+            return redirect(url_for("settings"))
+        return redirect(page)
+
+    @app.route("/youtube/callback")   # this address is registered at Google
+    @profile_page
+    def youtube_callback():
+        try:
+            channel = youtube.finish(prof.folder(), session.pop("youtube", None), request.args)
+            log_activity(f"connected the YouTube channel \u201c{channel}\u201d", link=url_for("settings"))
+            get_db().commit()
+            flash(f"YouTube is connected: {channel}.")
+        except youtube.Problem as problem:
+            flash(str(problem))
+        return redirect(url_for("settings"))
+
+    @app.route("/youtube/check", methods=["POST"])
+    @profile_page
+    def youtube_check():
+        try:
+            flash(f"The connection to {youtube.check(prof.folder())} works.")
+        except youtube.Problem as problem:
+            flash(str(problem))
+        return redirect(url_for("settings"))
+
+    @app.route("/youtube/disconnect", methods=["POST"])
+    @profile_page
+    def youtube_disconnect():
+        told = youtube.disconnect(prof.folder())
+        log_activity("disconnected YouTube", link=url_for("settings"))
+        get_db().commit()
+        flash("YouTube is disconnected." if told else
+              "YouTube is disconnected here, but Google could not be told. Remove the access at "
+              "myaccount.google.com/permissions too.")
+        return redirect(url_for("settings"))
 
     @app.route("/invite/<token>", methods=["GET", "POST"])
     def accept_invite(token):

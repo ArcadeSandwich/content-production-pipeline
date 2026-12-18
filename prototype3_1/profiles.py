@@ -212,18 +212,57 @@ def log_in(name, password, address):
     return None
 
 
-def create(name, password, again, address):
-    """Make a profile and log in. Returns None when it worked, else the message to show."""
-    name = _clean(name)
-    if not name or len(name) > MAX_NAME or not all(
-            ch.isalnum() or ch in " ._&'+-" or unicodedata.category(ch).startswith("M") for ch in name):
-        return f"Pick a name of up to {MAX_NAME} letters, numbers or spaces."
+def _password_problem(password, again):
     if len(password) < MIN_PASSWORD:
         return f"The password needs at least {MIN_PASSWORD} characters."
     if len(password) > MAX_PASSWORD:
         return f"The password is too long. Use at most {MAX_PASSWORD} characters."
     if password != again:
         return "The two passwords are not the same."
+    return None
+
+
+def other_logins():
+    """On how many other browsers this profile is logged in."""
+    return accounts().execute(
+        "SELECT COUNT(*) FROM logins WHERE profile_id = ? AND token_hash != ? AND expires > ?",
+        (current()["id"], _hash(session["login"]), time.time())).fetchone()[0]
+
+
+def end_others():
+    accounts().execute("DELETE FROM logins WHERE profile_id = ? AND token_hash != ?",
+                       (current()["id"], _hash(session["login"])))
+
+
+def change_password(old, new, again):
+    """Also logs out every other browser. Returns None when it worked, else the message to show."""
+    me = current()
+    problem = _password_problem(new, again)
+    if problem:
+        return problem
+    ok, ids = _allowed({f"change:{me['id']}": LIMITS["pair"]})
+    if not ok:
+        return TOO_MANY
+    if not check_password_hash(me["pw_hash"], old[:MAX_PASSWORD + 1]):
+        return "That is not your password now. Nothing was changed."
+    con, new_hash = accounts(), generate_password_hash(new)
+    con.execute("BEGIN IMMEDIATE")
+    con.execute("UPDATE profiles SET pw_hash = ? WHERE id = ?", (new_hash, me["id"]))
+    end_others()
+    con.executemany("DELETE FROM tries WHERE id = ?", [(i,) for i in ids])
+    con.execute("COMMIT")
+    return None
+
+
+def create(name, password, again, address):
+    """Make a profile and log in. Returns None when it worked, else the message to show."""
+    name = _clean(name)
+    if not name or len(name) > MAX_NAME or not all(
+            ch.isalnum() or ch in " ._&'+-" or unicodedata.category(ch).startswith("M") for ch in name):
+        return f"Pick a name of up to {MAX_NAME} letters, numbers or spaces."
+    problem = _password_problem(password, again)
+    if problem:
+        return problem
     con, key = accounts(), name.casefold()
     if con.execute("SELECT 1 FROM profiles WHERE name_key = ?", (key,)).fetchone():
         return "That name is taken. Pick another one."

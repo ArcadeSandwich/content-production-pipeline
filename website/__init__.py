@@ -55,14 +55,15 @@ def _prototype2():
     return sys.modules["spec_prototype_app"]
 
 
-def create_site(data_dirs=None, require_login=False, old_prototypes=False):
-    """data_dirs can point a page at another data folder, e.g. {"/prototype2": "some/folder"}."""
+def create_site(data_dirs=None, require_login=False, old_prototypes=False, google_dir=None):
+    """data_dirs can point a page at another data folder, e.g. {"/prototype2": "some/folder"}.
+    google_dir is the private folder with the Google key; without it YouTube can't be connected."""
     from prototype3_1.app import create_app as create_p31
 
     dirs = {"/prototype1": ROOT / "instance", "/prototype2": ROOT / "spec-prototype" / "instance",
             "/prototype3": ROOT / "prototype3" / "instance", "/prototype3.1": ROOT / "prototype3_1" / "instance"}
     dirs.update(data_dirs or {})
-    apps = {"/prototype3.1": create_p31(dirs["/prototype3.1"], profiles=True)}
+    apps = {"/prototype3.1": create_p31(dirs["/prototype3.1"], profiles=True, google_dir=google_dir)}
     if old_prototypes:
         from prototype3.app import create_app as create_p3
         from webapp.app import create_app as create_p1

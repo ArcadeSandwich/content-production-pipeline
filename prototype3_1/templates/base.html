@@ -31,9 +31,10 @@
     <a href="{{ url_for('home') }}" class="navlink {{ 'on' if ep == 'home' }}">{{ icon('home') }}<span>Home</span></a>
     <a href="{{ url_for('notifications') }}" class="navlink {{ 'on' if ep == 'notifications' }}">{{ icon('bell') }}<span>Notifications</span>{% if unread %}<span class="count">{{ unread }}</span>{% endif %}</a>
     {% if user.role == 'manager' %}
-      <div class="navlabel">Agency</div>
+      <div class="navlabel">{{ 'Profile' if profiles else 'Agency' }}</div>
       <a href="{{ url_for('team') }}" class="navlink {{ 'on' if ep == 'team' }}">{{ icon('users') }}<span>{{ 'Clients' if profiles else 'Team' }}</span></a>
       <a href="{{ url_for('activity') }}" class="navlink {{ 'on' if ep == 'activity' }}">{{ icon('activity') }}<span>Activity</span></a>
+      {% if profiles %}<a href="{{ url_for('settings') }}" class="navlink {{ 'on' if ep == 'settings' }}">{{ icon('settings') }}<span>Settings</span></a>{% endif %}
     {% endif %}
   {% else %}
     <a href="{{ url_for('home') }}" class="navlink {{ 'on' if ep == 'home' }}">{{ icon('inbox') }}<span>To review</span></a>

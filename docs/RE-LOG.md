@@ -112,3 +112,6 @@ REPORT sent to Main PC on 2026-12-09.
 - Prototypes 1 to 3 and the selector are switched off on the website (`--old-prototypes` turns them on). The fork's review showed why: they have no login, and a weak spot there could reach the person logged in to 3.1. The known spot, names in the 'Remove access' question, is fixed too.
 - 3.1 no longer reads uploads from people who are not logged in.
 - The old roles and demo data in 3.1 are still there, but the website does not use them.
+- Step 2 built: Connect YouTube on the new Settings page (`prototype3_1/youtube.py`), plus change password and log out other devices. The person signs in at Google; the website asks only to upload videos and to see the channel. No new libraries. Tested with a pretend Google; the first real connection is the Admin's test.
+- The Google key and the YouTube connections are in `.content-pipeline` in the home folder, outside the project. They are not encrypted yet; that needs the `cryptography` library, which the Admin has not been asked about yet.
+- Google project "YouTube API Test": the app is in test mode with one test user, so a connection ends after 7 days. Publishing is blocked until Google's Branding page is complete.

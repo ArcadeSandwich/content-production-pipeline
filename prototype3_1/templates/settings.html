@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon with context %}
+{% block title %}Settings{% endblock %}
+{% block body %}
+<div class="pagehead">
+  <div>
+    <h1>Settings</h1>
+    <p class="sub">For the profile {{ profile_name }} only.</p>
+  </div>
+</div>
+
+<section class="card" id="youtube">
+  <div class="cardhead"><h2>{{ icon('clapperboard') }}YouTube</h2>
+    <span class="badge">{{ 'Connect again' if yt and yt.ended else ('Connected' if yt else 'Not connected') }}</span></div>
+  {% if yt %}
+  <p style="margin-top:0"><b>{{ yt.channel }}</b><br>
+    <span class="muted">Connected {{ to_oslo(yt.connected) }}</span></p>
+  {% if yt.ended %}<p>Google ended this connection. Nothing can be posted until you connect again.</p>{% endif %}
+  <p class="muted small">While the Google app is in test mode, Google ends every connection after 7 days. Then you connect again.</p>
+  {% else %}
+  <p style="margin-top:0">Connect the channel this profile posts to. You log in at Google, so this website never sees your Google password.</p>
+  <p class="muted small">Google asks for two permissions: to upload videos, and to see your YouTube account. Tick both. Nothing is posted by connecting.</p>
+  {% if not yt_ready %}<p>YouTube isn't set up on this website yet: its Google key is missing.</p>{% endif %}
+  {% endif %}
+  <div class="formfoot" style="flex-wrap:wrap">
+    {% if yt %}
+    <form method="post" action="{{ url_for('youtube_disconnect') }}" data-confirm="Disconnect {{ yt.channel }}?" data-confirm-text="This website can't post to the channel any more. Videos already on YouTube stay there." data-confirm-ok="Disconnect" data-confirm-danger="1">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <button class="danger-ghost">Disconnect</button>
+    </form>
+    {% if not yt.ended %}
+    <form method="post" action="{{ url_for('youtube_check') }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <button class="outline">Check connection</button>
+    </form>
+    {% endif %}
+    {% endif %}
+    {% if yt_ready and (not yt or yt.ended) %}
+    <form method="post" action="{{ url_for('youtube_connect') }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <button>{{ icon('link') }}Connect YouTube</button>
+    </form>
+    {% endif %}
+  </div>
+  <p class="muted small" style="margin-bottom:0">
+    By connecting you agree to the <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube Terms of Service</a>.
+    See also the <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google Privacy Policy</a>.
+    You can also remove this website's access <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener">at Google</a>.</p>
+</section>
+
+<div class="grid">
+  <section class="card">
+    <div class="cardhead"><h2>{{ icon('user') }}Change password</h2></div>
+    <form method="post" action="{{ url_for('change_password') }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="username" value="{{ profile_name }}" autocomplete="username">
+      <label>Password now <input name="old" type="password" autocomplete="current-password" required></label>
+      <label>New password <span class="hint">at least 8 characters</span>
+        <input name="new" type="password" minlength="8" autocomplete="new-password" required></label>
+      <label>New password again <input name="again" type="password" autocomplete="new-password" required></label>
+      <p class="muted small">This also logs out all your other devices.</p>
+      <div class="formfoot"><button>Change password</button></div>
+    </form>
+  </section>
+  <section class="card">
+    <div class="cardhead"><h2>{{ icon('log-out') }}Other devices</h2></div>
+    <p style="margin-top:0">{% if others %}This profile is also logged in on {{ others }} other browser{{ 's' if others != 1 }}.{% else %}This profile is only logged in here.{% endif %}</p>
+    {% if others %}
+    <form method="post" action="{{ url_for('log_out_others') }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <div class="formfoot"><button class="outline">Log out other devices</button></div>
+    </form>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
