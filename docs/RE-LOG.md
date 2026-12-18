@@ -102,3 +102,4 @@ REPORT sent to Main PC on 2026-12-09.
 - Prototype 2 (`spec-prototype/`) is now in the repo, without its test data.
 - The demo scripts no longer assume Windows.
 - Server guide: `docs/SERVER-SETUP.md`. Nothing new was installed, and there are no new libraries.
+- The four separate prototype switches are replaced by one shared bar at the top left of every page (`website/selector.html`). The website adds it, so the prototypes hold no switch code of their own.

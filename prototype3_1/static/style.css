@@ -49,14 +49,8 @@ html.side-collapsed .shell:not(.no-side) { grid-template-columns: 3.5rem minmax(
 .navsub .navlink { min-height: 1.85rem; font-size: .8125rem; }
 .navlink.add { color: var(--muted-foreground); font-size: .8125rem; }
 .foot { margin-top: auto; padding-top: .75rem; border-top: 1px solid var(--sidebar-border); display: grid; gap: .5rem; }
-html.side-collapsed .side :is(.navlabel, .navsub, .brand > span, .navlink > span, .foot .proto, .navlink .count) { display: none; }
+html.side-collapsed .side :is(.navlabel, .navsub, .brand > span, .navlink > span, .navlink .count) { display: none; }
 html.side-collapsed .side .navlink { justify-content: center; padding: .35rem; }
-
-.protoswitch { display: flex; gap: 2px; padding: 3px; border-radius: var(--radius-md); background: var(--muted); }
-.protoswitch a { flex: 1; text-align: center; font-size: .72rem; font-weight: 550; padding: .3rem 0; border-radius: var(--radius-sm);
-                 text-decoration: none; color: var(--muted-foreground); }
-.protoswitch a:hover { color: var(--foreground); }
-.protoswitch a.on { background: var(--background); color: var(--foreground); box-shadow: var(--shadow-xs); }
 
 .topbar { position: sticky; top: 0; z-index: 20; min-height: var(--topbar-h); display: flex; flex-wrap: wrap; align-items: center; gap: .5rem;
           padding: .55rem 1rem; background: color-mix(in oklch, var(--page) 85%, transparent); backdrop-filter: blur(8px);

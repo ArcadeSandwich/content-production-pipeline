@@ -4,6 +4,7 @@
 Start it with: python -m website
 """
 import importlib.util
+import re
 import sys
 from pathlib import Path
 
@@ -13,6 +14,21 @@ from werkzeug.utils import redirect
 
 ROOT = Path(__file__).resolve().parent.parent
 FRONT = "/prototype3.1/"
+SELECTOR = (Path(__file__).resolve().parent / "selector.html").read_text(encoding="utf-8")
+
+
+def _add_selector(page, app):
+    """Put the one shared prototype selector at the top of every page of this prototype."""
+    link = f'href="{page}/"'
+    bar = SELECTOR.replace(link, link + ' aria-current="page"')
+
+    @app.after_request
+    def add(response):
+        # Files (videos, uploads) are passed through untouched.
+        if response.mimetype == "text/html" and not response.direct_passthrough:
+            html = response.get_data(as_text=True)
+            response.set_data(re.sub(r"<body[^>]*>", lambda m: m.group(0) + "\n" + bar, html, count=1))
+        return response
 
 
 def _prototype2():
@@ -44,6 +60,7 @@ def create_site(data_dirs=None, require_login=False):
         # Own cookie per prototype, so switching does not mix up who you are acting as.
         app.config.update(SESSION_COOKIE_NAME="session_" + page.strip("/").replace(".", "_"),
                           SESSION_COOKIE_PATH=page)
+        _add_selector(page, app)
 
     def front(environ, start_response):
         if environ.get("PATH_INFO", "/") in ("", "/"):

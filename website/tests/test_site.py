@@ -33,6 +33,8 @@ class SiteTest(unittest.TestCase):
             if r.status_code in (301, 302, 303, 308):
                 found = [("href", r.headers["Location"])]
             elif r.mimetype == "text/html":
+                self.assertEqual(r.text.count('<nav id="protobar"'), 1, url)
+                self.assertIn(f'href="{page}/" aria-current="page"', r.text, url)
                 html = re.sub(r"<script>.*?</script>", "", r.text, flags=re.S)
                 found = re.findall(r'(href|src|action)="([^"]+)"', html)
             else:
@@ -63,7 +65,7 @@ class SiteTest(unittest.TestCase):
         for page in PAGES:
             html = self.c.get(page + "/", follow_redirects=True).text
             for other in PAGES:
-                self.assertIn(f'href="{other}/"', html, page)
+                self.assertIn(f'<a href="{other}/"', html, page)
 
     def test_saved_links_have_no_page_prefix(self):
         for page in ("/prototype3", "/prototype3.1"):

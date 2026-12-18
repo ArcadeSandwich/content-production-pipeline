@@ -40,8 +40,8 @@
     <a href="{{ url_for('posts') }}" class="navlink {{ 'on' if ep in ('posts', 'post') }}">{{ icon('list') }}<span>All posts</span></a>
     <a href="{{ url_for('notifications') }}" class="navlink {{ 'on' if ep == 'notifications' }}">{{ icon('bell') }}<span>Notifications</span>{% if unread %}<span class="count">{{ unread }}</span>{% endif %}</a>
   {% endif %}
+  {% if test_mode and phone %}
   <div class="foot">
-    {% if test_mode and phone %}
     <form method="post" action="{{ url_for('act_as') }}" class="phone-only" title="Test mode: no sign-in. Pick who you are acting as.">
       <input type="hidden" name="csrf" value="{{ csrf_token() }}">
       <div class="navlabel" style="padding-top:0">Test mode</div>
@@ -49,14 +49,8 @@
         {% for u in act_users %}<option value="{{ u.id }}" {{ 'selected' if u.id == user.id }}>{{ u.name }} · {{ u.role }}{% if u.client_name %} ({{ u.client_name }}){% endif %}</option>{% endfor %}
       </select>
     </form>
-    {% endif %}
-    <div class="proto">
-      <div class="navlabel" style="padding-top:0">Compare prototypes</div>
-      <nav class="protoswitch" aria-label="Switch prototype">
-        <a class="p1" href="/prototype1/">P1</a><a class="p2" href="/prototype2/">P2</a><a class="p3" href="/prototype3/">P3</a><a class="on" href="{{ url_for('home') }}" aria-current="page">3.1</a>
-      </nav>
-    </div>
   </div>
+  {% endif %}
 {% endmacro %}
 
 <div class="shell {{ 'no-side' if not user }}">
