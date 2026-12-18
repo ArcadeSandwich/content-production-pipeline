@@ -1,15 +1,15 @@
 {% extends "base.html" %}
 {% from "_ui.html" import icon, initials with context %}
-{% block title %}Team{% endblock %}
+{% block title %}{{ 'Clients' if profiles else 'Team' }}{% endblock %}
 {% block body %}
 <div class="pagehead">
   <div>
-    <h1>Team and clients</h1>
-    <p class="sub">Invite people and add the artists you work for.</p>
+    <h1>{{ 'Clients' if profiles else 'Team and clients' }}</h1>
+    <p class="sub">{{ 'Add the artists or channels you post for.' if profiles else 'Invite people and add the artists you work for.' }}</p>
   </div>
 </div>
 <div class="grid">
-  <section class="card">
+  {% if not profiles %}<section class="card">
     <div class="cardhead"><h2>{{ icon('user') }}Invite someone</h2></div>
     <form method="post">
       <input type="hidden" name="csrf" value="{{ csrf_token() }}">
@@ -26,7 +26,7 @@
       </label>
       <div class="formfoot"><button>{{ icon('link') }}Create invite link</button></div>
     </form>
-  </section>
+  </section>{% endif %}
   <section class="card" id="clients">
     <div class="cardhead"><h2>{{ icon('folder') }}Add a client</h2></div>
     <form method="post">
@@ -39,7 +39,7 @@
   </section>
 </div>
 
-{% if invites %}
+{% if not profiles %}{% if invites %}
 <section class="card">
   <div class="cardhead"><h2>{{ icon('link') }}Open invite links</h2></div>
   <p class="muted" style="margin-top:0">Copy a link and send it yourself. Each link works once.</p>
@@ -76,4 +76,4 @@
     </tbody>
   </table></div>
 </section>
-{% endblock %}
+{% endif %}{% endblock %}

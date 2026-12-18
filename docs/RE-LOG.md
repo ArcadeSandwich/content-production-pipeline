@@ -103,3 +103,12 @@ REPORT sent to Main PC on 2026-12-09.
 - The demo scripts no longer assume Windows.
 - Server guide: `docs/SERVER-SETUP.md`. Nothing new was installed, and there are no new libraries.
 - The four separate prototype switches are replaced by one shared bar at the top left of every page (`website/selector.html`). The website adds it, so the prototypes hold no switch code of their own.
+
+## 2026-12-18: New goal and profiles in Prototype 3.1
+- New scope from the Admin: a program people can download that runs everything itself. Until then everything is built and tested on the website on the server, in Prototype 3.1 only. No manager roles and no approval step for posting.
+- First goal: scheduled posting of a short clip to YouTube. Order: profiles, connect YouTube, post now, post on a schedule with an online clock check. The Admin tests each step before the next.
+- Step 1 built: `prototype3_1/profiles.py`. Each profile has its own database and video folder, so there is no shared data to mix up. Logging out ends the login on the server too. Wrong passwords are limited.
+- The website now stops uploaded files from running as web pages. All prototypes share one address, so such a file could otherwise act as the person logged in to 3.1.
+- Prototypes 1 to 3 and the selector are switched off on the website (`--old-prototypes` turns them on). The fork's review showed why: they have no login, and a weak spot there could reach the person logged in to 3.1. The known spot, names in the 'Remove access' question, is fixed too.
+- 3.1 no longer reads uploads from people who are not logged in.
+- The old roles and demo data in 3.1 are still there, but the website does not use them.

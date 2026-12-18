@@ -101,7 +101,7 @@
     {% for c in comments %}
     <div class="comment {{ 'internal' if c.internal }}">
       <span class="avatar">{{ initials(c.name) }}</span>
-      <span class="who"><strong>{{ c.name }}</strong> <span class="muted">{{ c.role }} · {{ to_oslo(c.created) }}{% if c.review_id %} · on review #{{ c.review_id }}{% endif %}</span>
+      <span class="who"><strong>{{ c.name }}</strong> <span class="muted">{% if not profiles %}{{ c.role }} · {% endif %}{{ to_oslo(c.created) }}{% if c.review_id %} · on review #{{ c.review_id }}{% endif %}</span>
         {% if c.internal %}<span class="tag" style="background:var(--warning-soft);color:var(--warning-ink)">internal</span>{% endif %}</span>
       <p>{{ c.body }}</p>
     </div>

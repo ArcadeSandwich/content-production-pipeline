@@ -146,7 +146,11 @@ CREATE TABLE IF NOT EXISTS publish_log (
 
 def get_db():
     if "db" not in g:
-        g.db = sqlite3.connect(current_app.config["DATABASE"])
+        path = current_app.config["DATABASE"]
+        if current_app.config["PROFILES"]:
+            from . import profiles
+            path = profiles.folder() / "app.db"
+        g.db = sqlite3.connect(path)
         g.db.row_factory = sqlite3.Row
         g.db.execute("PRAGMA foreign_keys = ON")
     return g.db

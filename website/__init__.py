@@ -1,6 +1,7 @@
-"""All four prototypes on one website, each under its own page.
+"""The website. It runs Prototype 3.1 under /prototype3.1, and the front page opens it.
 
-/prototype1, /prototype2, /prototype3 and /prototype3.1. The front page opens 3.1.
+The old prototypes (/prototype1, /prototype2, /prototype3) are off unless asked for: they have no
+login, and on the same address a weak spot in them could reach whoever is logged in to 3.1.
 Start it with: python -m website
 """
 import importlib.util
@@ -31,6 +32,19 @@ def _add_selector(page, app):
         return response
 
 
+def _sandbox_files(app):
+    """An uploaded file may be a web page in disguise. All prototypes share one address, so without
+    this, opening such a file could act as the person who is logged in to 3.1."""
+    @app.after_request
+    def sandbox(response):
+        if response.direct_passthrough:
+            response.headers["Content-Security-Policy"] = "sandbox"
+        else:
+            response.headers["Content-Security-Policy"] = "frame-ancestors 'self'"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        return response
+
+
 def _prototype2():
     """Prototype 2's folder has a dash in its name, so it cannot be imported the normal way."""
     if "spec_prototype_app" not in sys.modules:
@@ -41,26 +55,29 @@ def _prototype2():
     return sys.modules["spec_prototype_app"]
 
 
-def create_site(data_dirs=None, require_login=False):
+def create_site(data_dirs=None, require_login=False, old_prototypes=False):
     """data_dirs can point a page at another data folder, e.g. {"/prototype2": "some/folder"}."""
-    from prototype3.app import create_app as create_p3
     from prototype3_1.app import create_app as create_p31
-    from webapp.app import create_app as create_p1
 
     dirs = {"/prototype1": ROOT / "instance", "/prototype2": ROOT / "spec-prototype" / "instance",
             "/prototype3": ROOT / "prototype3" / "instance", "/prototype3.1": ROOT / "prototype3_1" / "instance"}
     dirs.update(data_dirs or {})
-    apps = {
-        "/prototype1": create_p1(dirs["/prototype1"], require_login=require_login),
-        "/prototype2": _prototype2().create_app(dirs["/prototype2"], auto_login=not require_login),
-        "/prototype3": create_p3(dirs["/prototype3"], require_login=require_login),
-        "/prototype3.1": create_p31(dirs["/prototype3.1"], require_login=require_login),
-    }
+    apps = {"/prototype3.1": create_p31(dirs["/prototype3.1"], profiles=True)}
+    if old_prototypes:
+        from prototype3.app import create_app as create_p3
+        from webapp.app import create_app as create_p1
+        apps.update({
+            "/prototype1": create_p1(dirs["/prototype1"], require_login=require_login),
+            "/prototype2": _prototype2().create_app(dirs["/prototype2"], auto_login=not require_login),
+            "/prototype3": create_p3(dirs["/prototype3"], require_login=require_login),
+        })
     for page, app in apps.items():
         # Own cookie per prototype, so switching does not mix up who you are acting as.
         app.config.update(SESSION_COOKIE_NAME="session_" + page.strip("/").replace(".", "_"),
                           SESSION_COOKIE_PATH=page)
-        _add_selector(page, app)
+        _sandbox_files(app)
+        if old_prototypes:
+            _add_selector(page, app)
 
     def front(environ, start_response):
         if environ.get("PATH_INFO", "/") in ("", "/"):

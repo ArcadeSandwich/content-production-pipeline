@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon with context %}
+{% block title %}{{ 'Create a profile' if new else 'Log in' }}{% endblock %}
+{% block body %}
+<section class="card narrow">
+  <div class="brand" style="padding:0 0 1rem"><span class="logo">{{ icon('clapperboard') }}</span><span>Content pipeline</span></div>
+  <h1>{{ 'Create a profile' if new else 'Log in' }}</h1>
+  <p class="muted">{{ 'Your clips, posts and channels belong to your profile. Nobody else can see them or post for you.' if new else 'Use your profile name and password.' }}</p>
+  <form method="post">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label>Name <input name="name" value="{{ name }}" maxlength="40" autocomplete="username" autocapitalize="none" required {{ 'autofocus' if not name }}></label>
+    <label>Password {% if new %}<span class="hint">at least 8 characters</span>{% endif %}
+      <input name="password" type="password" {% if new %}minlength="8" autocomplete="new-password"{% else %}autocomplete="current-password"{% endif %} required {{ 'autofocus' if name }}></label>
+    {% if new %}
+    <label>Password again <input name="again" type="password" autocomplete="new-password" required></label>
+    {% endif %}
+    <button class="block lg" style="margin-top:1.25rem">{{ 'Create profile' if new else 'Log in' }}</button>
+  </form>
+  <p class="muted" style="margin-bottom:0">
+    {% if new %}Already have a profile? <a href="{{ url_for('login') }}">Log in</a>
+    {% else %}New here? <a href="{{ url_for('new_profile') }}">Create a profile</a>{% endif %}</p>
+</section>
+{% endblock %}

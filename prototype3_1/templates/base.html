@@ -32,7 +32,7 @@
     <a href="{{ url_for('notifications') }}" class="navlink {{ 'on' if ep == 'notifications' }}">{{ icon('bell') }}<span>Notifications</span>{% if unread %}<span class="count">{{ unread }}</span>{% endif %}</a>
     {% if user.role == 'manager' %}
       <div class="navlabel">Agency</div>
-      <a href="{{ url_for('team') }}" class="navlink {{ 'on' if ep == 'team' }}">{{ icon('users') }}<span>Team</span></a>
+      <a href="{{ url_for('team') }}" class="navlink {{ 'on' if ep == 'team' }}">{{ icon('users') }}<span>{{ 'Clients' if profiles else 'Team' }}</span></a>
       <a href="{{ url_for('activity') }}" class="navlink {{ 'on' if ep == 'activity' }}">{{ icon('activity') }}<span>Activity</span></a>
     {% endif %}
   {% else %}
@@ -92,7 +92,7 @@
       {% else %}
       <form method="post" action="{{ url_for('logout') }}" class="who">
         <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-        <button class="ghost sm" title="{{ user.name }} · {{ user.role }}">{{ icon('log-out') }}<span class="desk-only">Log out</span></button>
+        <button class="ghost sm" title="Logged in as {{ user.name }}" aria-label="Log out {{ user.name }}">{{ icon('log-out') }}<span class="desk-only">Log out{% if profiles %} {{ user.name }}{% endif %}</span></button>
       </form>
       {% endif %}
     </header>

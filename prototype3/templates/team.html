@@ -55,7 +55,7 @@
     <tr class="{{ '' if u.active else 'muted' }}">
       <td>{{ u.name }}</td><td>{{ u.email }}</td><td>{{ u.role }}</td><td>{{ u.client_name or '' }}</td>
       <td>{% if u.active and u.id != g.user.id %}
-        <form method="post" onsubmit="return confirm('Remove access for {{ u.name }}?')">
+        <form method="post" data-name="{{ u.name }}" onsubmit="return confirm('Remove access for ' + this.dataset.name + '?')">
           <input type="hidden" name="csrf" value="{{ csrf_token() }}">
           <input type="hidden" name="action" value="deactivate"><input type="hidden" name="user_id" value="{{ u.id }}">
           <button class="link danger">Remove</button>

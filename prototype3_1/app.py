@@ -21,6 +21,7 @@ from markupsafe import Markup, escape
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import db as dbmod
+from . import profiles as prof
 from .db import get_db
 from .media import probe, store_upload, stored_path
 from .platforms import PLATFORMS, read_platform_form
@@ -67,10 +68,17 @@ def utc_to_oslo_input(iso):
     return datetime.fromisoformat(iso).astimezone(OSLO).strftime("%Y-%m-%dT%H:%M")
 
 
-def create_app(instance_dir=None, require_login=True):
+def media_dir():
+    return str(prof.folder() / "media") if current_app.config["PROFILES"] else current_app.config["MEDIA_DIR"]
+
+
+def create_app(instance_dir=None, require_login=True, profiles=False):
     """require_login=False is the prototype test mode: no sign-in screen, every visitor
     acts as the first manager and can switch user from the header. The sign-in code
-    stays in place; start with --require-login to use it again."""
+    stays in place; start with --require-login to use it again.
+
+    profiles=True is how the website runs: everyone makes their own profile and only sees
+    their own things (see profiles.py). The old roles and shared data are not used then."""
     app = Flask(__name__, instance_path=str(Path(instance_dir).resolve()) if instance_dir else None,
                 instance_relative_config=True)
     inst = Path(app.instance_path)
@@ -86,10 +94,14 @@ def create_app(instance_dir=None, require_login=True):
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_NAME="p31_session",  # own cookie: the other prototypes run on the same host
         SESSION_COOKIE_SAMESITE="Lax",
-        REQUIRE_LOGIN=require_login,
+        REQUIRE_LOGIN=require_login or profiles,
+        PROFILES=profiles,
     )
-    dbmod.init_db(app.config["DATABASE"])
-    seed_first_manager(app)
+    if profiles:
+        prof.setup(app)
+    else:
+        dbmod.init_db(app.config["DATABASE"])
+        seed_first_manager(app)
     app.teardown_appcontext(dbmod.close_db)
     app.jinja_env.globals.update(
         to_oslo=to_oslo, oslo_time=oslo_time, STATUS_LABEL=STATUS_LABEL, PLATFORMS=PLATFORMS,
@@ -125,8 +137,12 @@ def csrf_token():
 
 def current_user():
     if "user" not in g:
-        uid = session.get("uid")
         g.user = None
+        if current_app.config["PROFILES"]:
+            if prof.current():
+                g.user = get_db().execute("SELECT * FROM users ORDER BY id LIMIT 1").fetchone()
+            return g.user
+        uid = session.get("uid")
         if uid:
             g.user = get_db().execute(
                 "SELECT * FROM users WHERE id = ? AND active = 1", (uid,)).fetchone()
@@ -145,7 +161,8 @@ def login_required(roles=None):
         def wrapped(*args, **kwargs):
             user = current_user()
             if user is None:
-                return redirect(url_for("login", next=request.script_root + request.path))
+                return redirect(url_for("login", next=request.script_root + request.path)
+                                if request.method == "GET" else url_for("login"))
             if roles and user["role"] not in roles:
                 abort(403)
             return view(*args, **kwargs)
@@ -326,12 +343,51 @@ def register_routes(app):
 
     @app.before_request
     def check_csrf():
+        if app.config["PROFILES"] and not current_user():
+            # Before logging in, only the two small login forms are read. Anything else, such as a
+            # big upload, is turned away without reading it, so strangers can't fill the disk.
+            if request.endpoint not in ("login", "new_profile"):
+                if request.headers.get("X-CSRF"):
+                    abort(401)   # a button working in the background: the page then shows "Could not save"
+                return redirect(url_for("login")) if request.method == "POST" else None
+            request.max_content_length = 64 * 1024
         if request.method == "POST":
             token = request.form.get("csrf") or request.headers.get("X-CSRF")
             if not token or token != session.get("csrf"):
                 abort(400, "Form expired. Go back, reload the page and try again.")
 
+    @app.after_request
+    def keep_private(response):
+        # Pages are not kept by the browser, so the next person on this computer can't go back to them.
+        if app.config["PROFILES"] and not response.direct_passthrough:
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.context_processor
+    def profile_mode():
+        return {"profiles": app.config["PROFILES"]}
+
     # ---------- sign-in ----------
+
+    def after_login():
+        nxt = request.args.get("next", "")
+        inside = nxt.startswith(request.script_root + "/") and not nxt.startswith("//") and "\\" not in nxt
+        return redirect(nxt if inside else url_for("home"))
+
+    @app.route("/profile/new", methods=["GET", "POST"])
+    def new_profile():
+        if not app.config["PROFILES"]:
+            abort(404)
+        if current_user():
+            return redirect(url_for("home"))
+        name = request.form.get("name", "")
+        if request.method == "POST":
+            problem = prof.create(name, request.form.get("password", ""), request.form.get("again", ""),
+                                  request.remote_addr)
+            if problem is None:
+                return redirect(url_for("home"))
+            flash(problem)
+        return render_template("profile.html", new=True, name=name)
 
     @app.route("/")
     @login_required()
@@ -396,6 +452,19 @@ def register_routes(app):
     def login():
         if not app.config["REQUIRE_LOGIN"]:
             return redirect(url_for("home"))
+        if app.config["PROFILES"]:
+            if current_user():
+                return redirect(url_for("home"))
+            name = request.form.get("name", "")
+            if request.method == "POST":
+                if "X-Forwarded-For" not in request.headers:
+                    app.logger.warning("Login without X-Forwarded-For. If a proxy is in front, it must pass "
+                                       "this on, or wrong passwords count for all visitors together.")
+                problem = prof.log_in(name, request.form.get("password", ""), request.remote_addr)
+                if problem is None:
+                    return after_login()
+                flash(problem)
+            return render_template("profile.html", new=False, name=name)
         if request.method == "POST":
             user = get_db().execute(
                 "SELECT * FROM users WHERE email = ? AND active = 1",
@@ -403,8 +472,7 @@ def register_routes(app):
             if user and check_password_hash(user["pw_hash"], request.form.get("password", "")):
                 session.clear()
                 session["uid"] = user["id"]
-                nxt = request.args.get("next", "")
-                return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else url_for("home"))
+                return after_login()
             flash("Wrong email or password.")
         return render_template("login.html")
 
@@ -431,11 +499,15 @@ def register_routes(app):
 
     @app.route("/logout", methods=["POST"])
     def logout():
+        if app.config["PROFILES"]:
+            prof.end()
         session.clear()
         return redirect(url_for("login"))
 
     @app.route("/invite/<token>", methods=["GET", "POST"])
     def accept_invite(token):
+        if app.config["PROFILES"]:
+            abort(404)
         db = get_db()
         inv = db.execute("SELECT * FROM invites WHERE token = ? AND used_by IS NULL", (token,)).fetchone()
         if inv is None:
@@ -469,6 +541,8 @@ def register_routes(app):
         db = get_db()
         if request.method == "POST":
             action = request.form.get("action")
+            if app.config["PROFILES"] and action != "client":
+                abort(404)
             if action == "client":
                 name = request.form.get("name", "").strip()
                 if name:
@@ -546,7 +620,7 @@ def register_routes(app):
         landed = {"horizontal": 0, "vertical": 0}
         unknown = []
         for f in files:
-            sha, size, path = store_upload(f, app.config["MEDIA_DIR"])
+            sha, size, path = store_upload(f, media_dir())
             info = probe(path) or {}
             if info:
                 orientation = "vertical" if info["height"] > info["width"] else "horizontal"
@@ -587,7 +661,7 @@ def register_routes(app):
             if action == "version":
                 f = request.files.get("file")
                 if f and f.filename:
-                    sha, size, path = store_upload(f, app.config["MEDIA_DIR"])
+                    sha, size, path = store_upload(f, media_dir())
                     info = probe(path) or {}
                     n = db.execute("SELECT MAX(number) FROM versions WHERE asset_id = ?",
                                    (asset_id,)).fetchone()[0] + 1
@@ -690,7 +764,7 @@ def register_routes(app):
                 (version_id, v["client_id"], *ARTIST_VISIBLE)).fetchone()
             if not shared:
                 abort(404)
-        path = stored_path(app.config["MEDIA_DIR"], v["sha256"], v["filename"])
+        path = stored_path(media_dir(), v["sha256"], v["filename"])
         return send_file(path, as_attachment=request.args.get("download") == "1",
                          download_name=v["filename"], conditional=True)
 
@@ -899,7 +973,8 @@ def register_routes(app):
         notify(artists_of(p["client_id"]), f"\u201c{p['title']}\u201d is waiting for your approval", link)
         log_activity(f"sent \u201c{p['title']}\u201d for review", p["client_id"], link)
         db.commit()
-        flash("Sent for review. Send this link to the artist: "
+        flash("Ready. You can approve it below." if app.config["PROFILES"] else
+              "Sent for review. Send this link to the artist: "
               + url_for("post", post_id=post_id, _external=True))
         return redirect(url_for("post", post_id=post_id, r=cur.lastrowid))
 
