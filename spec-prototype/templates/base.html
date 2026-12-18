@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Artist Content Workspace{% endblock %}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"></head>
+<body>
+{% if g.user %}
+<header>
+  {% if g.m %}
+    <a class="ws" href="{{ url_for('ws_home', ws_id=ws_id) }}">{{ g.m.artist_name }}</a>
+    {% if g.m.role in ('manager','editor') %}
+      <a href="{{ url_for('plan', ws_id=ws_id) }}">Plan</a>
+      <a href="{{ url_for('campaigns', ws_id=ws_id) }}">Campaigns</a>
+      <a href="{{ url_for('library', ws_id=ws_id) }}">Library</a>
+    {% endif %}
+    {% if g.m.role == 'manager' %}
+      <a href="{{ url_for('team', ws_id=ws_id) }}">Team</a>
+      <a href="{{ url_for('history', ws_id=ws_id) }}">History</a>
+    {% endif %}
+    <a href="{{ url_for('notifications', ws_id=ws_id) }}">Notifications{% if unread %} ({{ unread }}){% endif %}</a>
+    <a href="{{ url_for('home') }}">Workspaces</a>
+  {% endif %}
+  {% if auto_login %}
+  <form method="post" action="{{ url_for('switch_user') }}" title="Test mode: no sign-in. Pick who you are acting as.">
+    <input type="hidden" name="csrf" value="{{ csrf() }}">
+    <select name="uid" onchange="this.form.submit()" style="width:auto;padding:.25rem .4rem">
+    {% for u in all_users %}<option value="{{ u.id }}" {% if u.id == g.user.id %}selected{% endif %}>Acting as {{ u.name }}</option>{% endfor %}
+    </select></form>
+  {% else %}
+  <form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf" value="{{ csrf() }}">
+    <button style="padding:.25rem .6rem">Sign out {{ g.user.name }}</button></form>
+  {% endif %}
+</header>
+{% endif %}
+<main>
+{% for m in get_flashed_messages() %}<div class="flash">{{ m }}</div>{% endfor %}
+{% block body %}{% endblock %}
+</main>
+<script>/* Media links last 5 minutes. If a paused video's link has run out, get a fresh one
+   and continue from the same spot instead of showing a broken player. */
+document.querySelectorAll('video[data-av]').forEach(function (v) {
+  var last = 0;
+  v.addEventListener('error', function () {
+    if (Date.now() - last < 10000) return; last = Date.now();
+    var t = v.currentTime, playing = !v.paused;
+    fetch('{{ request.script_root }}/w/' + v.dataset.ws + '/media-link/' + v.dataset.av, {credentials: 'same-origin'})
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) { if (!d) return; v.src = d.url; v.load();
+        v.addEventListener('loadedmetadata', function f() { v.removeEventListener('loadedmetadata', f);
+          v.currentTime = t; if (playing) v.play(); }); });
+  });
+});
+</script>
+<div id="protoswap" style="position:fixed;right:14px;bottom:14px;z-index:50;display:flex;gap:2px;padding:3px;background:#7c3aed;border-radius:99px;font:600 14px system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.25)"><a id="proto1" href="/prototype1/" style="display:inline-block;padding:7px 14px;border-radius:99px;text-decoration:none;color:#fff;">Prototype 1</a><a id="proto2" href="/prototype2/" style="display:inline-block;padding:7px 14px;border-radius:99px;text-decoration:none;background:#fff;color:#7c3aed;">Prototype 2</a><a id="proto3" href="/prototype3/" style="display:inline-block;padding:7px 14px;border-radius:99px;text-decoration:none;color:#fff;">Prototype 3</a><a id="proto31" href="/prototype3.1/" style="display:inline-block;padding:7px 14px;border-radius:99px;text-decoration:none;color:#fff;">3.1</a></div>
+</body></html>

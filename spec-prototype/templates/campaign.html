@@ -1,0 +1,27 @@
+{% extends "base.html" %}{% block body %}
+<p><a href="{{ url_for('campaigns', ws_id=ws_id) }}">← Campaigns</a></p>
+<h1>{{ c.title }}</h1>
+<form method="post" class="card"><input type="hidden" name="csrf" value="{{ csrf() }}">
+<label>Title</label><input type="text" name="title" value="{{ c.title }}" {% if g.m.role != 'manager' %}disabled{% endif %}>
+<label>Owner</label><select name="owner_id" {% if g.m.role != 'manager' %}disabled{% endif %}>
+{% for s in staff %}<option value="{{ s.id }}" {% if c.owner_id == s.id %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select>
+<div class="row"><div style="flex:1"><label>Starts</label><input type="date" name="starts" value="{{ c.starts or '' }}"></div>
+<div style="flex:1"><label>Ends</label><input type="date" name="ends" value="{{ c.ends or '' }}"></div></div>
+<label>Brief</label><textarea name="brief">{{ c.brief }}</textarea>
+<label>Verified links and release facts</label><textarea name="verified_facts">{{ c.verified_facts }}</textarea>
+{% if g.m.role == 'manager' %}<p><button>Save</button></p>{% endif %}</form>
+
+<div class="row"><h2 style="margin-right:auto">Posts</h2>
+<a class="btn primary" href="{{ url_for('new_post', ws_id=ws_id, campaign=c.id) }}">New post in this campaign</a></div>
+<table><tr><th>Post</th><th>Channel</th><th>Status</th><th>Planned</th></tr>
+{% for p in posts %}<tr><td><a href="{{ url_for('post', ws_id=ws_id, post_id=p.id) }}">{{ p.title }}</a></td><td>{{ p.channel }}</td>
+<td><span class="pill {{ p.editorial_status }}">{{ EDITORIAL[p.editorial_status] }}</span></td><td>{{ oslo(p.planned_publish) or '—' }}</td></tr>
+{% else %}<tr><td colspan="4" class="mute">No posts yet.</td></tr>{% endfor %}</table>
+
+<h2>Assets</h2>
+{% for a in assets %}<p><a href="{{ url_for('asset', ws_id=ws_id, asset_id=a.id) }}">{{ a.title }}</a> <span class="pill {{ a.clearance }}">{{ CLEARANCE[a.clearance] }}</span></p>
+{% else %}<p class="mute">No assets tagged with this campaign.</p>{% endfor %}
+
+<h2>Tasks</h2>
+{% set task_campaign = c.id %}{% include "_tasks.html" %}
+{% endblock %}

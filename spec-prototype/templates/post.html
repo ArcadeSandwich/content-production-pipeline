@@ -1,0 +1,67 @@
+{% extends "base.html" %}{% block body %}
+<div class="row"><h1 style="margin-right:auto">{{ p.title }}</h1>
+<span class="pill {{ p.editorial_status }}">{{ EDITORIAL[p.editorial_status] }}</span>
+{% if p.handoff_held %}<span class="pill held">Handoff held</span>{% else %}<span class="pill {{ p.delivery_status }}">{{ DELIVERY[p.delivery_status] }}</span>{% endif %}</div>
+<p class="mute">{{ p.channel }}{% if camp %} · campaign <a href="{{ url_for('campaign', ws_id=ws_id, cid=camp.id) }}">{{ camp.title }}</a>{% endif %}
+· planned {{ oslo(p.planned_publish) or 'no date' }} · review due {{ oslo(p.review_deadline) or '—' }} · work due {{ oslo(p.work_deadline) or '—' }}</p>
+
+{% if p.handoff_held %}<div class="banner warn">The publishing handoff is held: the content changed after the handoff was scheduled.
+Nothing will be sent. Cancel the handoff, get the new version approved, then schedule again.</div>{% endif %}
+{% if approved %}<div class="banner ok">Version {{ approved.number }} is approved and current.</div>
+{% elif last_ok %}<div class="banner warn">Version {{ last_ok.number }} was approved, but the post changed since. It needs fresh approval.</div>{% endif %}
+{% if unsent_changes and p.editorial_status != 'draft' %}<div class="banner warn">There are changes that the artist has not seen.</div>{% endif %}
+
+<div class="row">
+<a class="btn" href="{{ url_for('edit_post', ws_id=ws_id, post_id=p.id) }}">Edit</a>
+{% if p.editorial_status in ('draft','changes_requested') %}
+<form method="post" action="{{ url_for('send_for_review', ws_id=ws_id, post_id=p.id) }}"><input type="hidden" name="csrf" value="{{ csrf() }}">
+<button class="primary">Send for review</button></form>{% endif %}
+{% if versions|length > 1 %}<a class="btn" href="{{ url_for('compare', ws_id=ws_id, post_id=p.id) }}">Compare versions</a>{% endif %}
+<form method="post" action="{{ url_for('duplicate_post', ws_id=ws_id, post_id=p.id) }}" class="row">
+<input type="hidden" name="csrf" value="{{ csrf() }}"><select name="channel">{% for c in CHANNELS %}<option>{{ c }}</option>{% endfor %}</select>
+<button>Duplicate for another channel</button></form>
+</div>
+
+<h2>Current draft</h2>
+{% include "_preview.html" %}
+{% if p.internal_notes %}<div class="comment internal"><b>Internal notes:</b> {{ p.internal_notes }}</div>{% endif %}
+
+{% if g.m.role == 'manager' %}
+<h2>Publishing</h2>
+<div class="card">
+{% if p.delivery_status == 'published' %}
+  <p class="ok-t"><b>Published</b> {{ oslo(p.published_at) }} — <a href="{{ p.live_url }}" target="_blank" rel="noopener">{{ p.live_url }}</a></p>
+{% elif p.delivery_status in ('handoff_scheduled','awaiting_confirmation') %}
+  <p>Handoff for version {{ (versions|selectattr('id','equalto',p.handoff_version_id)|first).number }} at {{ oslo(p.planned_publish) }}.</p>
+  <div class="row">{% if not p.handoff_held %}<a class="btn primary" href="{{ url_for('packet', ws_id=ws_id, post_id=p.id) }}">Open publishing packet</a>{% endif %}
+  <form method="post" action="{{ url_for('handoff', ws_id=ws_id, post_id=p.id) }}"><input type="hidden" name="csrf" value="{{ csrf() }}">
+  <button name="action" value="cancel">Cancel handoff</button> <button name="action" value="failed" class="bad">Mark failed</button></form></div>
+{% elif p.editorial_status == 'approved' %}
+  {% if blockers %}<div class="banner bad">Handoff blocked:<ul>{% for b in blockers %}<li>{{ b }}</li>{% endfor %}</ul></div>{% endif %}
+  <form method="post" action="{{ url_for('handoff', ws_id=ws_id, post_id=p.id) }}"><input type="hidden" name="csrf" value="{{ csrf() }}">
+  <button name="action" value="schedule" class="primary" {% if blockers or not p.planned_publish %}disabled{% endif %}>Schedule handoff</button>
+  {% if not p.planned_publish %}<span class="mute">Set a planned publish time first (Edit).</span>{% endif %}</form>
+{% else %}<p class="mute">The handoff can be scheduled once the current version is approved.</p>{% endif %}
+</div>{% endif %}
+
+<h2>Versions</h2>
+<table><tr><th>Version</th><th>Created</th><th>Shared</th><th>Decision</th><th></th></tr>
+{% for v in versions %}{% set d = decisions[v.id] %}<tr><td>v{{ v.number }}</td><td>{{ v.author }}<br><span class="mute">{{ oslo(v.created) }}</span></td>
+<td>{{ 'Sent to artist' if v.sent else 'Not sent' }}</td>
+<td>{% if d %}<span class="pill {{ d.decision }}">{{ EDITORIAL[d.decision] }}</span> {{ d.name }}<br><span class="mute">{{ oslo(d.created) }}</span>{% if d.reason %}<br>“{{ d.reason }}”{% endif %}{% else %}—{% endif %}</td>
+<td><a href="{{ url_for('review', ws_id=ws_id, version_id=v.id) }}">Open review page</a></td></tr>
+{% else %}<tr><td colspan="5" class="mute">No versions yet. A version is saved when you send for review.</td></tr>{% endfor %}</table>
+
+<h2 id="comments">Discussion</h2>
+{% for c in comments %}<div class="comment {{ c.visibility }}"><b>{{ c.name }}</b>
+<span class="mute">{{ 'internal' if c.visibility == 'internal' else 'visible to artist' }}{% if c.vnum %} · on v{{ c.vnum }}{% endif %} · {{ oslo(c.created) }}</span><br>{{ c.body }}</div>
+{% else %}<p class="mute">No comments yet.</p>{% endfor %}
+<form method="post" action="{{ url_for('comment', ws_id=ws_id, post_id=p.id) }}" class="card"><input type="hidden" name="csrf" value="{{ csrf() }}">
+{% if lv %}<input type="hidden" name="version_id" value="{{ lv.id }}">{% endif %}
+<textarea name="body" placeholder="Write a comment"></textarea>
+<div class="row"><select name="visibility" style="width:auto"><option value="internal">Internal (team only)</option>
+<option value="client">Visible to the artist</option></select><button>Post comment</button></div></form>
+
+<h2>Tasks</h2>
+{% set task_post = p.id %}{% include "_tasks.html" %}
+{% endblock %}

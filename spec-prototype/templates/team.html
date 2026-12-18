@@ -1,0 +1,30 @@
+{% extends "base.html" %}{% block body %}
+<h1>Team — {{ g.m.artist_name }}</h1>
+<table><tr><th>Name</th><th>Role</th><th>Can approve</th><th></th></tr>
+{% for m in members %}<tr {% if m.revoked %}class="mute"{% endif %}>
+<td>{{ m.name }}<br><span class="mute">{{ m.email }}</span></td>
+<td>{{ {'manager':'Manager','editor':'Editor','client':'Client approver'}[m.role] }}{% if m.revoked %} (removed){% endif %}</td>
+<td>{% if m.role in ('manager','client') and not m.revoked %}
+  <form method="post" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf() }}">
+  <input type="hidden" name="membership_id" value="{{ m.id }}">
+  {% if m.can_approve %}Yes <button name="action" value="approver_off">Remove</button>
+  {% else %}No <button name="action" value="approver_on">Grant</button>{% endif %}</form>
+{% else %}—{% endif %}</td>
+<td>{% if not m.revoked and m.user_id != g.user.id %}<form method="post"><input type="hidden" name="csrf" value="{{ csrf() }}">
+<input type="hidden" name="membership_id" value="{{ m.id }}"><button name="action" value="revoke" class="bad">Remove access</button></form>{% endif %}</td></tr>
+{% endfor %}</table>
+
+<h2>Invite someone</h2>
+<form method="post" class="card"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="action" value="invite">
+<label>Email</label><input type="email" name="email" required>
+<label>Role</label><select name="role"><option value="client">Client approver (the artist or their team)</option>
+<option value="editor">Editor</option><option value="manager">Manager</option></select>
+<label><input type="checkbox" name="can_approve"> Can approve posts (clients and managers only; must be granted explicitly)</label>
+<p><button class="primary">Create invite link</button></p></form>
+
+<h2>Open invites</h2>
+<p class="mute">Email is not connected yet, so copy the link and send it yourself.</p>
+{% for i in invites %}<div class="card"><b>{{ i.email }}</b> · {{ i.role }}{% if i.can_approve %} · approver{% endif %}<br>
+<input type="text" readonly value="{{ url_for('accept_invite', token=i.token, _external=True) }}" onclick="this.select()"></div>
+{% else %}<p class="mute">None.</p>{% endfor %}
+{% endblock %}

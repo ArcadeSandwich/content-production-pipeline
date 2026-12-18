@@ -53,7 +53,7 @@
     <div class="proto">
       <div class="navlabel" style="padding-top:0">Compare prototypes</div>
       <nav class="protoswitch" aria-label="Switch prototype">
-        <a class="p1" href="#">P1</a><a class="p2" href="#">P2</a><a class="p3" href="#">P3</a><a class="on" href="{{ url_for('home') }}" aria-current="page">3.1</a>
+        <a class="p1" href="/prototype1/">P1</a><a class="p2" href="/prototype2/">P2</a><a class="p3" href="/prototype3/">P3</a><a class="on" href="{{ url_for('home') }}" aria-current="page">3.1</a>
       </nav>
     </div>
   </div>
@@ -156,11 +156,6 @@
   </div>
 </dialog>
 
-<script>(function () { var h = location.hostname, ts = h.endsWith('.ts.net');
-  document.querySelectorAll('.protoswitch .p1').forEach(function (a) { a.href = ts ? 'https://' + h + '/' : 'http://' + h + ':8080/'; });
-  document.querySelectorAll('.protoswitch .p2').forEach(function (a) { a.href = ts ? 'https://' + h + ':8443/' : 'http://' + h + ':8090/'; });
-  document.querySelectorAll('.protoswitch .p3').forEach(function (a) { a.href = ts ? 'https://' + h + ':10000/' : 'http://' + h + ':8100/'; });
-})();</script>
 <script src="{{ url_for('static', filename='app.js') }}"></script>
 {% block scripts %}{% endblock %}
 </body>

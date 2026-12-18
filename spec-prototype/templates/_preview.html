@@ -1,0 +1,16 @@
+<div class="card">
+<div class="mute">{{ content.channel }} · {{ content.account or 'no account set' }}</div>
+<div class="media-strip" style="margin:.6rem 0">
+{% for i in content.media %}{% set f = files[i] %}{% if f %}
+  {% if f.mime.startswith('video/') %}<video controls muted playsinline preload="metadata" data-ws="{{ ws_id }}" data-av="{{ i }}"
+     {% if content.cover and files[content.cover] and files[content.cover].has_thumb %}poster="{{ media_url(ws_id, content.cover, 'thumb') }}"{% endif %}
+     src="{{ media_url(ws_id, i) }}"></video>
+  {% else %}<img src="{{ media_url(ws_id, i) }}" alt="">{% endif %}
+  <div class="mute">{{ loop.index }}. {{ f.title }} (file v{{ f.number }})</div>
+{% endif %}{% else %}<p class="mute">No media.</p>{% endfor %}
+</div>
+{% if content.cover and files[content.cover] %}<div class="mute">Cover: {{ files[content.cover].title }} (file v{{ files[content.cover].number }})</div>{% endif %}
+<div class="caption">{{ content.caption or '(no caption)' }}</div>
+{% if content.publish_notes %}<p class="mute">Publishing notes: {{ content.publish_notes }}</p>{% endif %}
+{% if content.release_window %}<p><b>Release window:</b> {{ oslo(content.release_window) }} (Oslo time)</p>{% endif %}
+</div>

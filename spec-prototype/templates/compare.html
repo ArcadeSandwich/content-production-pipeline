@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% block body %}
+<p><a href="{{ url_for('post', ws_id=ws_id, post_id=p.id) }}">← Back to post</a></p>
+<h1>Compare versions — {{ p.title }}</h1>
+<form class="row" method="get">From <select name="a" style="width:auto">{% for v in versions %}<option value="{{ v.number }}" {% if v.number == a_n %}selected{% endif %}>v{{ v.number }}</option>{% endfor %}</select>
+to <select name="b" style="width:auto">{% for v in versions %}<option value="{{ v.number }}" {% if v.number == b_n %}selected{% endif %}>v{{ v.number }}</option>{% endfor %}</select>
+<button>Compare</button></form>
+<p>{% if approved %}<span class="ok-t">Currently approved: version {{ approved.number }}.</span>
+{% elif last_ok %}<span class="warn">Last approved: version {{ last_ok.number }} (no longer current).</span>
+{% else %}<span class="mute">No version approved yet.</span>{% endif %}</p>
+<h2>Caption</h2><div class="caption">{{ caption|safe }}</div>
+<h2>Media and settings</h2>
+<div class="card">{% for c in changes %}<div>• {{ c }}</div>{% else %}<p class="mute">No media or setting changes.</p>{% endfor %}</div>
+{% endblock %}

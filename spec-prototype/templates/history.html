@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% block body %}
+<h1>History</h1>
+<table><tr><th>When (Oslo)</th><th>Who</th><th>What</th><th>Detail</th></tr>
+{% for e in rows %}<tr><td>{{ oslo(e.created) }}</td><td>{{ e.name or '—' }}</td>
+<td>{{ e.kind.replace('_', ' ') }}{% if e.post_id %} · <a href="{{ url_for('post', ws_id=ws_id, post_id=e.post_id) }}">post {{ e.post_id }}</a>{% endif %}</td>
+<td>{{ e.detail }}</td></tr>{% else %}<tr><td colspan="4" class="mute">Nothing yet.</td></tr>{% endfor %}</table>
+{% endblock %}

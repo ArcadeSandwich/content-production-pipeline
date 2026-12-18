@@ -144,7 +144,7 @@ def login_required(roles=None):
         def wrapped(*args, **kwargs):
             user = current_user()
             if user is None:
-                return redirect(url_for("login", next=request.path))
+                return redirect(url_for("login", next=request.script_root + request.path))
             if roles and user["role"] not in roles:
                 abort(403)
             return view(*args, **kwargs)
@@ -206,11 +206,17 @@ def use_client(client_id=None):
 
 # ---------- activity log and notifications ----------
 
+def bare(link):
+    """Saved links leave out the page the app sits under (/prototype3), so they work anywhere."""
+    root = request.script_root
+    return link[len(root):] if link and root and link.startswith(root + "/") else link
+
+
 def log_activity(text, client_id=None, link=None):
     """Write one line to the activity log. text is what the user did, e.g. 'sent "X" for review'."""
     user = current_user()
     get_db().execute("INSERT INTO activity (user_id, client_id, text, link, created) VALUES (?,?,?,?,?)",
-                     (user["id"] if user else None, client_id, text, link, now()))
+                     (user["id"] if user else None, client_id, text, bare(link), now()))
 
 
 def notify(user_ids, text, link):
@@ -218,7 +224,7 @@ def notify(user_ids, text, link):
     me = current_user()["id"]
     for uid in {u for u in user_ids if u and u != me}:
         get_db().execute("INSERT INTO notifications (user_id, text, link, created) VALUES (?,?,?,?)",
-                         (uid, text, link, now()))
+                         (uid, text, bare(link), now()))
 
 
 def managers():
@@ -1038,7 +1044,7 @@ def register_routes(app):
             abort(404)
         db.execute("UPDATE notifications SET read = 1 WHERE id = ?", (nid,))
         db.commit()
-        return redirect(n["link"] if n["link"].startswith("/") and not n["link"].startswith("//")
+        return redirect(request.script_root + n["link"] if n["link"].startswith("/") and not n["link"].startswith("//")
                         else url_for("home"))
 
     @app.route("/notifications/read", methods=["POST"])

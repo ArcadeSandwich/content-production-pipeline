@@ -1,0 +1,59 @@
+{% extends "base.html" %}{% block body %}
+<h1>Media library</h1>
+<div class="card">
+<h2 style="margin-top:0">Upload</h2>
+<div class="row">
+<div style="flex:2;min-width:200px"><label>Files (images or videos)</label><input type="file" id="files" multiple accept="video/*,image/*"></div>
+<div style="flex:1;min-width:150px"><label>Tags</label><input type="text" id="tags" placeholder="release, teaser"></div>
+<div style="flex:1;min-width:150px"><label>Campaign</label><select id="campaign"><option value="">—</option>
+{% for c in camps %}<option value="{{ c.id }}">{{ c.title }}</option>{% endfor %}</select></div>
+</div>
+<p><button class="primary" onclick="startUploads()">Upload</button></p>
+<div id="queue"></div>
+</div>
+
+<form class="row" method="get">
+<input type="text" name="q" value="{{ args.q or '' }}" placeholder="Search title, tags, credit" style="flex:2;min-width:160px">
+<select name="clearance" style="flex:1;min-width:120px"><option value="">Any clearance</option>
+{% for k, v in CLEARANCE.items() %}<option value="{{ k }}" {% if args.clearance == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select>
+<select name="campaign" style="flex:1;min-width:120px"><option value="">Any campaign</option>
+{% for c in camps %}<option value="{{ c.id }}" {% if args.get('campaign')|int == c.id %}selected{% endif %}>{{ c.title }}</option>{% endfor %}</select>
+<label style="margin:0"><input type="checkbox" name="archived" value="1" {% if args.archived %}checked{% endif %}> Show archived</label>
+<button>Filter</button></form>
+
+<div class="grid" style="margin-top:1rem">
+{% for a in rows %}<a class="card" style="color:inherit;text-decoration:none;padding:.6rem" href="{{ url_for('asset', ws_id=ws_id, asset_id=a.id) }}">
+{% if a.has_thumb %}<img class="thumb" src="{{ media_url(ws_id, a.av_id, 'thumb') }}" alt="">{% else %}<div class="thumb"></div>{% endif %}
+<b>{{ a.title }}</b> <span class="pill {{ a.clearance }}">{{ CLEARANCE[a.clearance] }}</span>{% if a.archived %} <span class="pill">Archived</span>{% endif %}<br>
+<span class="mute">{{ a.filename }} · file v{{ a.number }}<br>
+{% if a.width %}{{ a.width }}×{{ a.height }}{% endif %}{% if a.duration %} · {{ '%.1f'|format(a.duration) }} s{% endif %}<br>
+{{ a.uploader }} · {{ oslo(a.av_created, '%d %b %Y') }}</span></a>
+{% else %}<p class="mute">No assets match.</p>{% endfor %}
+</div>
+
+<script>
+const csrf = "{{ csrf() }}", uploadUrl = "{{ url_for('upload', ws_id=ws_id) }}";
+function startUploads() {
+  for (const f of document.getElementById('files').files) uploadOne(f);
+  document.getElementById('files').value = '';
+}
+function uploadOne(file, row) {
+  if (!row) { row = document.createElement('div'); row.className = 'card'; document.getElementById('queue').append(row); }
+  row.innerHTML = `<b></b><progress max="100" value="0"></progress><span class="mute"></span>`;
+  row.querySelector('b').textContent = file.name;
+  const bar = row.querySelector('progress'), note = row.querySelector('span');
+  const fd = new FormData();
+  fd.append('csrf', csrf); fd.append('file', file);
+  fd.append('tags', document.getElementById('tags').value); fd.append('campaign_id', document.getElementById('campaign').value);
+  const x = new XMLHttpRequest();
+  x.upload.onprogress = e => { if (e.lengthComputable) { bar.value = e.loaded / e.total * 100; note.textContent = Math.round(bar.value) + '%'; } };
+  const fail = msg => { note.innerHTML = ''; note.className = 'bad-t'; note.textContent = 'Failed: ' + msg + ' ';
+    const b = document.createElement('button'); b.textContent = 'Retry'; b.onclick = () => uploadOne(file, row); note.after(b); };
+  x.onload = () => { let r = {}; try { r = JSON.parse(x.responseText); } catch (e) {}
+    if (x.status === 200 && r.ok) { note.className = 'ok-t'; note.innerHTML = 'Uploaded. <a href="' + r.url + '">Open</a>'; }
+    else fail(r.error || ('server answered ' + x.status)); };
+  x.onerror = () => fail('connection lost');
+  x.open('POST', uploadUrl); x.send(fd);
+}
+</script>
+{% endblock %}

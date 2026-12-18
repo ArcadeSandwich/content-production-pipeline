@@ -21,7 +21,10 @@ INSTANCE = Path(__file__).resolve().parent / "instance"
 
 
 def make_video(path, w, h, colour):
-    ffmpeg = str(Path(ffprobe_path()).with_name("ffmpeg.exe"))
+    probe = ffprobe_path()
+    if not probe:
+        raise SystemExit("FFmpeg is needed to make the demo videos. Install it, then run this again.")
+    ffmpeg = str(Path(probe).with_name("ffmpeg" + Path(probe).suffix))
     subprocess.run([ffmpeg, "-v", "error", "-y", "-f", "lavfi", "-i", f"testsrc2=size={w}x{h}:rate=25",
                     "-f", "lavfi", "-i", f"color=c={colour}:size={w}x{h}", "-filter_complex",
                     "[0][1]blend=all_mode=overlay:all_opacity=0.5", "-t", "6", "-pix_fmt", "yuv420p",

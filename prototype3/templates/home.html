@@ -57,7 +57,7 @@
   <h2>Latest activity</h2>
   <ul class="feed">
     {% for a in recent %}
-    <li>{% if a.link %}<a href="{{ a.link }}">{% endif %}<strong>{{ a.name or 'Someone' }}</strong> {{ a.text }}{% if a.link %}</a>{% endif %}
+    <li>{% if a.link %}<a href="{{ request.script_root }}{{ a.link }}">{% endif %}<strong>{{ a.name or 'Someone' }}</strong> {{ a.text }}{% if a.link %}</a>{% endif %}
       <span class="muted small">{{ to_oslo(a.created) }}</span></li>
     {% endfor %}
   </ul>

@@ -92,3 +92,13 @@ REPORT sent to Main PC on 2026-12-09.
 - The ten design repos the Admin linked were checked by subagents first: no malware and no hidden instructions found. Licences are in THIRD-PARTY.md.
 - Its own sign-in cookie (`p31_session`), so switching between prototypes on one address does not mix up who you are acting as.
 - Not fixed yet, on purpose: the security problems found in the Prototype 3 review (editors see every client, uploaded HTML runs in the browser, a manager can approve for the artist).
+
+## 2026-12-18: All prototypes on one website, ready for the server
+- This chat is now called Content Engineer. Older entries that say Reverse Engineer mean the same chat.
+- The Admin decided that a separate chat on the server hosts the website. This chat builds, tests and pushes.
+- New folder `website/`: one program that runs all four prototypes under `/prototype1`, `/prototype2`, `/prototype3` and `/prototype3.1` (the Admin's idea). The front page opens 3.1. Start it with `python -m website`.
+- The switch buttons now point to those pages, so they work on any address. They only work in the combined website, not when a prototype is started alone.
+- `python -m website.autoupdate` checks GitHub once a minute and restarts the website when something new loads correctly. Tested in a throwaway copy: a good update, a broken one, and the fix after it.
+- Prototype 2 (`spec-prototype/`) is now in the repo, without its test data.
+- The demo scripts no longer assume Windows.
+- Server guide: `docs/SERVER-SETUP.md`. Nothing new was installed, and there are no new libraries.

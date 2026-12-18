@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% block body %}
+<h1>Your workspaces</h1>
+{% for r in rows %}<p><a class="btn" href="{{ url_for('ws_home', ws_id=r.workspace_id) }}">{{ r.artist_name }}</a>
+<span class="mute">{{ r.role }}</span></p>{% else %}<p>You are not a member of any workspace.</p>{% endfor %}
+{% endblock %}

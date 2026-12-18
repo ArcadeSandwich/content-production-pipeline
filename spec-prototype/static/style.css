@@ -1,0 +1,47 @@
+:root { --bg:#f6f6f4; --card:#fff; --ink:#1d1d1f; --mute:#6b6b70; --line:#e3e3e0; --accent:#2f5bea;
+  --ok:#1f8a4c; --warn:#b26b00; --bad:#c0392b; }
+* { box-sizing: border-box; }
+body { margin:0; font:16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
+header { background:#16161a; color:#fff; padding:.6rem 1rem; display:flex; flex-wrap:wrap; gap:.4rem 1rem; align-items:center; }
+header a { color:#fff; text-decoration:none; opacity:.85; }
+header a:hover, header a.on { opacity:1; text-decoration:underline; }
+header .ws { font-weight:700; opacity:1; margin-right:.5rem; }
+header form { margin-left:auto; }
+main { max-width:1000px; margin:0 auto; padding:1rem; }
+h1 { font-size:1.5rem; margin:.3rem 0 1rem; } h2 { font-size:1.15rem; margin:1.4rem 0 .6rem; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:1rem; margin-bottom:1rem; }
+.grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:.8rem; }
+.row { display:flex; flex-wrap:wrap; gap:.6rem; align-items:center; }
+.mute { color:var(--mute); font-size:.9rem; }
+label { display:block; font-weight:600; margin:.6rem 0 .2rem; font-size:.92rem; }
+input[type=text], input[type=email], input[type=password], input[type=url], input[type=datetime-local],
+input[type=date], select, textarea { width:100%; padding:.55rem .6rem; border:1px solid #c9c9c4; border-radius:7px; font:inherit; background:#fff; }
+textarea { min-height:6rem; }
+button, .btn { display:inline-block; padding:.55rem .95rem; border-radius:7px; border:1px solid #c9c9c4; background:#fff;
+  font:inherit; cursor:pointer; text-decoration:none; color:var(--ink); }
+button.primary, .btn.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+button.ok { background:var(--ok); border-color:var(--ok); color:#fff; } button.bad { background:var(--bad); border-color:var(--bad); color:#fff; }
+button.big { width:100%; padding:.9rem; font-size:1.05rem; margin:.3rem 0; }
+.flash { background:#fff6d8; border:1px solid #edd78a; padding:.6rem .8rem; border-radius:8px; margin-bottom:.8rem; }
+.pill { display:inline-block; font-size:.78rem; padding:.1rem .5rem; border-radius:99px; background:#ececea; white-space:nowrap; }
+.pill.draft{background:#ececea} .pill.in_review{background:#dfe8ff} .pill.changes_requested{background:#ffe7cc}
+.pill.approved{background:#d6f2df} .pill.published{background:#1f8a4c;color:#fff} .pill.failed{background:var(--bad);color:#fff}
+.pill.cleared{background:#d6f2df} .pill.do_not_use{background:#f8d4cf} .pill.unreviewed{background:#ececea}
+.pill.held{background:var(--warn);color:#fff}
+.warn { color:var(--warn); } .bad-t { color:var(--bad); } .ok-t { color:var(--ok); }
+.banner { padding:.8rem 1rem; border-radius:8px; margin-bottom:1rem; font-weight:600; }
+.banner.bad { background:#fbe3e0; color:#8d2318; } .banner.ok { background:#dcf3e4; color:#155c33; } .banner.warn { background:#fff0d6; color:#7a4a00; }
+table { width:100%; border-collapse:collapse; background:#fff; }
+th, td { text-align:left; padding:.45rem .5rem; border-bottom:1px solid var(--line); vertical-align:top; font-size:.93rem; }
+.thumb { width:100%; aspect-ratio:16/10; object-fit:cover; background:#222; border-radius:6px; display:block; }
+.media-strip { display:flex; flex-direction:column; gap:.6rem; }
+.media-strip video, .media-strip img { width:100%; max-height:70vh; background:#000; border-radius:8px; }
+.caption { white-space:pre-wrap; background:#fafaf8; border:1px solid var(--line); border-radius:8px; padding:.8rem; }
+.comment { border-left:3px solid var(--line); padding:.3rem .7rem; margin:.5rem 0; }
+.comment.internal { border-color:var(--warn); background:#fffaf0; }
+ins { background:#d6f2df; text-decoration:none; } del { background:#f8d4cf; }
+.pick { display:flex; gap:.6rem; align-items:center; border:1px solid var(--line); border-radius:8px; padding:.4rem; margin:.3rem 0; background:#fff; }
+.pick img { width:90px; height:56px; object-fit:cover; border-radius:5px; background:#222; }
+.pick input[type=number] { width:4rem; }
+progress { width:100%; }
+@media (max-width:600px) { main { padding:.6rem; } h1 { font-size:1.3rem; } th, td { font-size:.85rem; } }

@@ -128,7 +128,7 @@ def login_required(roles=None):
         def wrapped(*args, **kwargs):
             user = current_user()
             if user is None:
-                return redirect(url_for("login", next=request.path))
+                return redirect(url_for("login", next=request.script_root + request.path))
             if roles and user["role"] not in roles:
                 abort(403)
             return view(*args, **kwargs)

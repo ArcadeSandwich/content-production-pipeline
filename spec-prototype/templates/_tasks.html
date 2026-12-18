@@ -1,0 +1,18 @@
+<div class="card">
+{% for t in tasks %}<form method="post" action="{{ url_for('tasks', ws_id=ws_id) }}" class="row" style="margin:.2rem 0">
+<input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="action" value="toggle">
+<input type="hidden" name="task_id" value="{{ t.id }}"><input type="hidden" name="back" value="{{ request.script_root }}{{ request.path }}">
+<button style="padding:.1rem .5rem">{{ '☑' if t.done else '☐' }}</button>
+<span {% if t.done %}class="mute" style="text-decoration:line-through"{% endif %}>{{ t.title }}</span>
+<span class="mute">{{ t.assignee or 'unassigned' }}{% if t.due %} · due {{ t.due }}{% endif %}</span></form>
+{% else %}<p class="mute">No tasks.</p>{% endfor %}
+<form method="post" action="{{ url_for('tasks', ws_id=ws_id) }}" class="row" style="margin-top:.6rem">
+<input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="action" value="add">
+<input type="hidden" name="back" value="{{ request.script_root }}{{ request.path }}">
+{% if task_post %}<input type="hidden" name="post_id" value="{{ task_post }}">{% endif %}
+{% if task_campaign %}<input type="hidden" name="campaign_id" value="{{ task_campaign }}">{% endif %}
+<input type="text" name="title" placeholder="Select clip, Confirm credit, Write caption…" style="flex:3;min-width:160px">
+<select name="assignee_id" style="flex:1;min-width:110px"><option value="">Unassigned</option>
+{% for s in staff %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select>
+<input type="date" name="due" style="flex:1;min-width:120px"><button>Add task</button></form>
+</div>

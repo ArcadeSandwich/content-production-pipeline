@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% block body %}
+<div class="card" style="max-width:440px;margin:2rem auto">
+<h1>Join {{ inv.artist_name }}</h1>
+<p>You were invited as <b>{{ {'manager':'Manager','editor':'Editor','client':'Client approver'}[inv.role] }}</b>
+{% if inv.can_approve %}with approval permission{% endif %}, using <b>{{ inv.email }}</b>.</p>
+<form method="post"><input type="hidden" name="csrf" value="{{ csrf() }}">
+{% if existing %}
+  <p class="mute">You already have an account. Enter your password to add this workspace.</p>
+{% else %}
+  <label>Your name</label><input type="text" name="name" required>
+{% endif %}
+<label>Password{% if not existing %} (at least 10 characters){% endif %}</label>
+<input type="password" name="password" required>
+<p><button class="primary big">Join</button></p></form></div>{% endblock %}

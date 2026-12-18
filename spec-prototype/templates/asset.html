@@ -1,0 +1,58 @@
+{% extends "base.html" %}{% block body %}
+<p><a href="{{ url_for('library', ws_id=ws_id) }}">← Library</a></p>
+<h1>{{ a.title }} <span class="pill {{ a.clearance }}">{{ CLEARANCE[a.clearance] }}</span>{% if a.archived %} <span class="pill">Archived</span>{% endif %}</h1>
+
+{% set latest = versions[0] %}
+<div class="card media-strip">
+{% if latest.mime.startswith('video/') %}<video controls muted playsinline preload="metadata" data-ws="{{ ws_id }}" data-av="{{ latest.id }}" src="{{ media_url(ws_id, latest.id) }}"></video>
+{% else %}<img src="{{ media_url(ws_id, latest.id) }}" alt="">{% endif %}
+</div>
+
+{% if g.m.role == 'manager' %}
+<form method="post" class="card row"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="action" value="clearance">
+<b>Rights clearance:</b>
+{% for k, v in CLEARANCE.items() %}<button name="clearance" value="{{ k }}" {% if a.clearance == k %}class="primary"{% endif %}>{{ v }}</button>{% endfor %}
+</form>{% endif %}
+
+<form method="post" class="card"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="action" value="details">
+<label>Title</label><input type="text" name="title" value="{{ a.title }}">
+<label>Tags</label><input type="text" name="tags" value="{{ a.tags }}">
+<label>Credit</label><input type="text" name="credit" value="{{ a.credit }}">
+<label>Campaign</label><select name="campaign_id"><option value="">—</option>
+{% for c in camps %}<option value="{{ c.id }}" {% if a.campaign_id == c.id %}selected{% endif %}>{{ c.title }}</option>{% endfor %}</select>
+<label>Embargo until (Oslo time) — must not go live before this</label><input type="datetime-local" name="embargo_until" value="{{ to_oslo_input(a.embargo_until) }}">
+<label>Usage notes</label><textarea name="usage_notes">{{ a.usage_notes }}</textarea>
+<p><button>Save details</button></p></form>
+
+<h2>File versions</h2>
+<p class="mute">Uploading a replacement adds a new file version. Posts keep pointing to the exact file they were reviewed with.</p>
+<table><tr><th>Version</th><th>File</th><th>Info</th><th>Uploaded</th></tr>
+{% for v in versions %}<tr><td>v{{ v.number }}{% if loop.first %} (default){% endif %}</td>
+<td><a href="{{ media_url(ws_id, v.id, download=True) }}">{{ v.filename }}</a></td>
+<td>{% if v.width %}{{ v.width }}×{{ v.height }}{% endif %}{% if v.duration %} · {{ '%.1f'|format(v.duration) }} s{% endif %} · {{ (v.size/1048576)|round(1) }} MB</td>
+<td>{{ v.uploader }}<br><span class="mute">{{ oslo(v.created) }}</span></td></tr>{% endfor %}</table>
+
+<div class="card"><label>Upload a replacement file</label>
+<input type="file" id="repl" accept="video/*,image/*"><p><button onclick="replace()">Upload as new version</button> <span id="rnote" class="mute"></span></p>
+<progress id="rbar" max="100" value="0" style="display:none"></progress></div>
+
+<h2>Used in posts</h2>
+{% for p in used %}<p><a href="{{ url_for('post', ws_id=ws_id, post_id=p.id) }}">{{ p.title }}</a></p>{% else %}<p class="mute">Not used yet.</p>{% endfor %}
+
+<form method="post"><input type="hidden" name="csrf" value="{{ csrf() }}">
+{% if a.archived %}<button name="action" value="unarchive">Restore from archive</button>
+{% else %}<button name="action" value="archive">Archive</button> <span class="mute">Hidden from the picker; existing posts keep working.</span>{% endif %}</form>
+
+<script>
+function replace() {
+  const f = document.getElementById('repl').files[0]; if (!f) return;
+  const fd = new FormData(); fd.append('csrf', "{{ csrf() }}"); fd.append('file', f); fd.append('asset_id', "{{ a.id }}");
+  const x = new XMLHttpRequest(), bar = document.getElementById('rbar'), note = document.getElementById('rnote');
+  bar.style.display = 'block';
+  x.upload.onprogress = e => { if (e.lengthComputable) bar.value = e.loaded / e.total * 100; };
+  x.onload = () => { if (x.status === 200) location.reload(); else note.textContent = 'Failed (' + x.status + '). Try again.'; };
+  x.onerror = () => { note.textContent = 'Connection lost. Try again.'; };
+  x.open('POST', "{{ url_for('upload', ws_id=ws_id) }}"); x.send(fd);
+}
+</script>
+{% endblock %}

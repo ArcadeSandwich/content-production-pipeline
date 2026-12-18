@@ -1,0 +1,46 @@
+{% extends "base.html" %}{% block body %}
+<p><a href="{{ url_for('post', ws_id=ws_id, post_id=p.id) }}">← Back to post</a></p>
+<h1>Edit: {{ p.title }}</h1>
+{% if p.editorial_status in ('in_review','approved') %}
+<div class="banner warn">The artist is reviewing or has approved this post. Changing the caption, media, media order, cover,
+account, channel, publishing notes or release window creates a new version that needs fresh approval.
+Internal notes, tasks and deadlines can change freely.</div>{% endif %}
+
+<form method="post"><input type="hidden" name="csrf" value="{{ csrf() }}">
+<div class="card"><h2 style="margin-top:0">What the artist sees</h2>
+<div class="row"><div style="flex:1;min-width:160px"><label>Channel</label><select name="channel">
+{% for c in CHANNELS %}<option {% if p.channel == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></div>
+<div style="flex:2;min-width:200px"><label>Target account</label><input type="text" name="account" value="{{ p.draft_account }}" placeholder="@artistname"></div></div>
+<label>Caption or title</label><textarea name="caption" rows="6">{{ p.draft_caption }}</textarea>
+
+<label>Media (tick, then set the order)</label>
+<p class="mute">Shows the latest file of each library item. Unreviewed and "Do not use" files can be drafted with, but will block the handoff.</p>
+{% for f in files %}<div class="pick">
+<input type="checkbox" name="media" value="{{ f.id }}" {% if f.id in media %}checked{% endif %}>
+{% if f.has_thumb %}<img src="{{ media_url(ws_id, f.id, 'thumb') }}" alt="">{% endif %}
+<div style="flex:1"><b>{{ f.title }}</b> <span class="mute">file v{{ f.number }}{% if not f.is_latest %} (older file kept for this post){% endif %}</span>
+<span class="pill {{ f.clearance }}">{{ CLEARANCE[f.clearance] }}</span></div>
+<label style="margin:0" class="mute">Order <input type="number" name="order_{{ f.id }}" min="1" value="{{ (media.index(f.id) + 1) if f.id in media else '' }}"></label>
+</div>{% else %}<p class="mute">The library is empty. <a href="{{ url_for('library', ws_id=ws_id) }}">Upload media first.</a></p>{% endfor %}
+
+<label>Cover</label><select name="cover"><option value="">— none / platform default —</option>
+{% for f in files %}<option value="{{ f.id }}" {% if p.draft_cover == f.id %}selected{% endif %}>{{ f.title }} (file v{{ f.number }})</option>{% endfor %}</select>
+<label>Publishing notes (instructions for posting)</label><textarea name="publish_notes" rows="3">{{ p.draft_publish_notes }}</textarea>
+<label>Release window the artist approves (optional, Oslo time)</label>
+<input type="datetime-local" name="release_window" value="{{ to_oslo_input(p.draft_release_window) }}">
+</div>
+
+<div class="card"><h2 style="margin-top:0">Internal only</h2>
+<label>Working title</label><input type="text" name="title" value="{{ p.title }}">
+<div class="row"><div style="flex:1;min-width:160px"><label>Campaign</label><select name="campaign_id"><option value="">—</option>
+{% for c in camps %}<option value="{{ c.id }}" {% if p.campaign_id == c.id %}selected{% endif %}>{{ c.title }}</option>{% endfor %}</select></div>
+<div style="flex:1;min-width:160px"><label>Owner</label><select name="owner_id">
+{% for s in staff %}<option value="{{ s.id }}" {% if p.owner_id == s.id %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></div></div>
+<div class="row">
+<div style="flex:1;min-width:180px"><label>Internal work deadline</label><input type="datetime-local" name="work_deadline" value="{{ to_oslo_input(p.work_deadline) }}"></div>
+<div style="flex:1;min-width:180px"><label>Client review deadline</label><input type="datetime-local" name="review_deadline" value="{{ to_oslo_input(p.review_deadline) }}"></div>
+<div style="flex:1;min-width:180px"><label>Planned publish time</label><input type="datetime-local" name="planned_publish" value="{{ to_oslo_input(p.planned_publish) }}"></div></div>
+<label>Internal notes (never shown to the artist)</label><textarea name="internal_notes" rows="3">{{ p.internal_notes }}</textarea>
+</div>
+<p><button class="primary big">Save</button></p></form>
+{% endblock %}

@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% block body %}
+<h1>Campaigns</h1>
+{% for c in rows %}<div class="card"><a href="{{ url_for('campaign', ws_id=ws_id, cid=c.id) }}"><b>{{ c.title }}</b></a>
+<span class="mute">· {{ c.owner or 'no owner' }} · {{ c.starts or '?' }} → {{ c.ends or '?' }} · {{ c.n_posts }} posts</span></div>
+{% else %}<p class="mute">No campaigns yet.</p>{% endfor %}
+{% if g.m.role == 'manager' %}
+<h2>New campaign</h2>
+<form method="post" class="card"><input type="hidden" name="csrf" value="{{ csrf() }}">
+<label>Title</label><input type="text" name="title" placeholder="Single release: …" required>
+<div class="row"><div style="flex:1"><label>Starts</label><input type="date" name="starts"></div>
+<div style="flex:1"><label>Ends</label><input type="date" name="ends"></div></div>
+<label>Brief</label><textarea name="brief"></textarea>
+<label>Verified links and release facts</label><textarea name="verified_facts" placeholder="Release date: … (confirmed by label)"></textarea>
+<p><button class="primary">Create campaign</button></p></form>{% endif %}
+{% endblock %}

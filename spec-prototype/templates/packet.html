@@ -1,0 +1,40 @@
+{% extends "base.html" %}{% block body %}
+<p><a href="{{ url_for('post', ws_id=ws_id, post_id=p.id) }}">← Back to post</a></p>
+<h1>Publishing packet — {{ p.title }}</h1>
+{% if problems %}
+<div class="banner bad">The packet is not available:<ul>{% for x in problems %}<li>{{ x }}</li>{% endfor %}</ul></div>
+{% else %}
+<div class="card">
+<p><b>Channel:</b> {{ content.channel }} · <b>Account:</b> {{ content.account }}<br>
+<b>Publish at:</b> {{ oslo(p.planned_publish) }} (Oslo time) · <b>Approved version:</b> v{{ v.number }}</p>
+{% if content.publish_notes %}<p><b>Instructions:</b> {{ content.publish_notes }}</p>{% endif %}
+</div>
+<h2>Media (download in this order)</h2>
+<div class="card">{% for i in content.media %}{% set f = files[i] %}
+<p>{{ loop.index }}. <a class="btn" href="{{ media_url(ws_id, i, download=True) }}">Download {{ f.filename }}</a>
+<span class="mute">{{ (f.size/1048576)|round(1) }} MB, original file, not recompressed</span></p>{% endfor %}
+{% if content.cover %}<p>Cover: <a class="btn" href="{{ media_url(ws_id, content.cover, download=True) }}">Download {{ files[content.cover].filename }}</a></p>{% endif %}
+<p class="mute">Download links last {{ 5 }} minutes; reload this page for fresh ones.</p></div>
+<h2>Caption</h2>
+<div class="card"><div class="caption" id="cap">{{ content.caption }}</div>
+<p><button onclick="navigator.clipboard.writeText(document.getElementById('cap').innerText).then(()=>this.textContent='Copied')">Copy caption</button></p></div>
+<h2>Finish in the {{ content.channel }} app</h2>
+<div class="card"><ol><li>Open {{ content.channel }} signed in as <b>{{ content.account }}</b>.</li>
+<li>Add the media in the order above{% if content.cover %} and set the cover{% endif %}.</li>
+<li>Paste the caption. Check nothing else was added.</li><li>Post at {{ oslo(p.planned_publish, '%H:%M on %d %b') }}.</li>
+<li>Paste the live link below.</li></ol></div>
+{% if p.delivery_status == 'handoff_scheduled' %}
+<form method="post" class="card"><input type="hidden" name="csrf" value="{{ csrf() }}">
+<p>When you start posting, press this so the team can see it is in progress.</p>
+<button name="action" value="start" class="primary">I'm posting this now</button></form>
+{% endif %}
+{% if p.delivery_status != 'published' %}
+<h2>Record the live post</h2>
+<form method="post" class="card"><input type="hidden" name="csrf" value="{{ csrf() }}">
+<label>Live post URL</label><input type="url" name="live_url" required placeholder="https://">
+<label>Actual publish time (Oslo)</label><input type="datetime-local" name="published_at" required>
+<p><button class="primary">Mark as published</button></p>
+<p class="mute">Downloading files or getting the reminder does not mark the post as published. Only this does.</p></form>
+{% else %}<div class="banner ok">Published {{ oslo(p.published_at) }} — <a href="{{ p.live_url }}">{{ p.live_url }}</a></div>{% endif %}
+{% endif %}
+{% endblock %}

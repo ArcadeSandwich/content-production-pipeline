@@ -87,7 +87,7 @@
   <ul class="feed">
     {% for a in recent %}
     <li><span class="avatar">{{ initials(a.name or 'Someone') }}</span>
-      <span>{% if a.link %}<a href="{{ a.link }}">{% endif %}<strong>{{ a.name or 'Someone' }}</strong> {{ a.text }}{% if a.link %}</a>{% endif %}</span>
+      <span>{% if a.link %}<a href="{{ request.script_root }}{{ a.link }}">{% endif %}<strong>{{ a.name or 'Someone' }}</strong> {{ a.text }}{% if a.link %}</a>{% endif %}</span>
       <time>{{ to_oslo(a.created) }}</time></li>
     {% endfor %}
   </ul>

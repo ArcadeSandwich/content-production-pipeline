@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% block body %}
+<div class="row"><h1 style="margin-right:auto">Notifications</h1>
+<form method="post"><input type="hidden" name="csrf" value="{{ csrf() }}"><button>Mark all read</button></form></div>
+<p class="mute">Shown here in the app. Email delivery is not connected in this prototype (it needs a mail service).</p>
+<div class="card">{% for n in rows %}
+<p {% if not n.read %}style="font-weight:600"{% endif %}><a href="{{ request.script_root }}{{ n.link }}">{{ n.text }}</a>
+<br><span class="mute">{{ oslo(n.created) }}</span></p>
+{% else %}<p class="mute">No notifications.</p>{% endfor %}</div>
+{% endblock %}

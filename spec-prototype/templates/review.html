@@ -1,0 +1,34 @@
+{% extends "base.html" %}{% block body %}
+{% if not is_client %}<p><a href="{{ url_for('post', ws_id=ws_id, post_id=p.id) }}">← Back to post</a> · <span class="mute">You are seeing the artist's review page.</span></p>{% endif %}
+<h1>{{ p.title }} <span class="mute">version {{ v.number }}</span></h1>
+
+{% if outdated %}
+<div class="banner bad">This version is outdated. A newer version exists{% if current and current.id != v.id %}:
+<a href="{{ url_for('review', ws_id=ws_id, version_id=current.id) }}">open version {{ current.number }}</a>{% else %} and is still being prepared{% endif %}.
+You can't approve this one.</div>
+{% elif decision and decision.decision == 'approved' %}<div class="banner ok">Approved by {{ decision.name }}, {{ oslo(decision.created) }}.</div>
+{% elif decision %}<div class="banner warn">Changes requested by {{ decision.name }}, {{ oslo(decision.created) }}. The team is working on it.</div>
+{% elif p.review_deadline %}<p class="mute">Please answer by {{ oslo(p.review_deadline) }}.</p>{% endif %}
+
+<p class="mute">This is exactly what will be posted.</p>
+{% include "_preview.html" %}
+
+{% if can_decide %}
+<div class="card">
+<form method="post" action="{{ url_for('decide', ws_id=ws_id, version_id=v.id) }}"><input type="hidden" name="csrf" value="{{ csrf() }}">
+<button class="ok big" name="decision" value="approved">Approve version {{ v.number }}</button>
+<label>Or tell us what to change</label><textarea name="reason" placeholder="What should be different?"></textarea>
+<button class="bad big" name="decision" value="changes_requested">Request changes</button></form>
+</div>{% elif not outdated and p.editorial_status == 'in_review' and not g.m.can_approve %}
+<p class="mute">You don't have approval permission in this workspace.</p>{% endif %}
+
+<h2>Feedback</h2>
+{% for c in comments %}<div class="comment {{ c.visibility }}"><b>{{ c.name }}</b>
+<span class="mute">{% if c.visibility == 'internal' %}internal · {% endif %}{% if c.vnum %}on v{{ c.vnum }} · {% endif %}{{ oslo(c.created) }}</span><br>{{ c.body }}</div>
+{% else %}<p class="mute">No feedback yet.</p>{% endfor %}
+{% if not outdated %}
+<form method="post" action="{{ url_for('comment', ws_id=ws_id, post_id=p.id) }}" class="card"><input type="hidden" name="csrf" value="{{ csrf() }}">
+<input type="hidden" name="version_id" value="{{ v.id }}"><input type="hidden" name="back" value="{{ request.script_root }}{{ request.path }}">
+<input type="hidden" name="visibility" value="client">
+<textarea name="body" placeholder="Add a comment"></textarea><button>Send comment</button></form>{% endif %}
+{% endblock %}

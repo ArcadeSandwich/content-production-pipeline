@@ -1,0 +1,30 @@
+{% extends "base.html" %}{% block body %}
+<div class="row"><h1 style="margin-right:auto">Plan</h1>
+<a class="btn {% if view == 'list' %}primary{% endif %}" href="{{ url_for('plan', ws_id=ws_id, view='list', **(args.to_dict()|reject_view)) }}">List</a>
+<a class="btn {% if view == 'calendar' %}primary{% endif %}" href="{{ url_for('plan', ws_id=ws_id, view='calendar', **(args.to_dict()|reject_view)) }}">Calendar</a>
+<a class="btn primary" href="{{ url_for('new_post', ws_id=ws_id) }}">New post</a></div>
+
+<form class="row" method="get"><input type="hidden" name="view" value="{{ view }}">
+<select name="campaign"><option value="">All campaigns</option>{% for c in camps %}<option value="{{ c.id }}" {% if args.get('campaign')|int == c.id %}selected{% endif %}>{{ c.title }}</option>{% endfor %}</select>
+<select name="channel"><option value="">All channels</option>{% for c in CHANNELS %}<option {% if args.channel == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+<select name="owner"><option value="">All owners</option>{% for s in staff %}<option value="{{ s.id }}" {% if args.get('owner')|int == s.id %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select>
+<select name="status"><option value="">All statuses</option>{% for k, v in EDITORIAL.items() %}<option value="{{ k }}" {% if args.status == k %}selected{% endif %}>{{ v }}{% if k == 'in_review' %} (waiting on artist){% endif %}</option>{% endfor %}</select>
+{% if view == 'list' %}<select name="group"><option value="status">Group by status</option><option value="owner" {% if group == 'owner' %}selected{% endif %}>Group by owner</option></select>{% endif %}
+<button>Apply</button></form>
+<p class="mute">Times in Oslo time.</p>
+
+{% for name, rows in groups.items() %}
+<h2>{{ name }} <span class="mute">({{ rows|length }})</span></h2>
+<table><tr><th>Post</th><th>Channel</th><th>Status</th><th>Review deadline</th><th>Planned publish</th><th>Delivery</th></tr>
+{% for p in rows %}<tr>
+<td><a href="{{ url_for('post', ws_id=ws_id, post_id=p.id) }}">{{ p.title }}</a><br><span class="mute">{{ p.camp or '' }}</span></td>
+<td>{{ p.channel }}</td>
+<td><span class="pill {{ p.editorial_status }}">{{ EDITORIAL[p.editorial_status] }}</span></td>
+<td>{{ oslo(p.review_deadline) or '—' }}
+  {% if p.review_deadline and p.planned_publish %}{% if p.review_deadline < p.planned_publish %}<br><span class="ok-t">✔ before publish</span>
+  {% else %}<br><span class="bad-t">⚠ after publish time</span>{% endif %}{% elif p.planned_publish %}<br><span class="warn">no review deadline</span>{% endif %}</td>
+<td>{{ oslo(p.planned_publish) or 'No date' }}</td>
+<td>{% if p.handoff_held %}<span class="pill held">Held</span>{% else %}<span class="pill {{ p.delivery_status }}">{{ DELIVERY[p.delivery_status] }}</span>{% endif %}</td></tr>
+{% endfor %}</table>
+{% else %}<p class="mute">No posts match.</p>{% endfor %}
+{% endblock %}

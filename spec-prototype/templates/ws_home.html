@@ -1,0 +1,25 @@
+{% extends "base.html" %}{% block body %}
+<div class="row"><h1 style="margin-right:auto">{{ g.m.artist_name }}</h1>
+<a class="btn primary" href="{{ url_for('new_post', ws_id=ws_id) }}">New post</a>
+<a class="btn" href="{{ url_for('library', ws_id=ws_id) }}">Upload media</a></div>
+
+<h2>My tasks</h2>
+<div class="card">{% for t in tasks %}
+  <div>{{ t.title }} <span class="mute">— {{ t.post_title or t.camp_title }}{% if t.due %}, due {{ t.due }}{% endif %}</span>
+  {% if t.post_id %}<a href="{{ url_for('post', ws_id=ws_id, post_id=t.post_id) }}">open</a>{% else %}
+  <a href="{{ url_for('campaign', ws_id=ws_id, cid=t.campaign_id) }}">open</a>{% endif %}</div>
+{% else %}<p class="mute">No open tasks assigned to you.</p>{% endfor %}</div>
+
+<h2>Waiting on the artist</h2>
+<div class="card">{% for p in waiting %}
+  <div><a href="{{ url_for('post', ws_id=ws_id, post_id=p.id) }}">{{ p.title }}</a> <span class="mute">{{ p.channel }}
+  {% if p.review_deadline %}· review due {{ oslo(p.review_deadline) }}{% endif %}</span></div>
+{% else %}<p class="mute">Nothing is waiting for review.</p>{% endfor %}</div>
+
+<h2>Ready to publish</h2>
+<div class="card">{% for p in ready %}
+  <div><a href="{{ url_for('post', ws_id=ws_id, post_id=p.id) }}">{{ p.title }}</a>
+  <span class="pill {{ 'held' if p.handoff_held }}">{{ 'Held' if p.handoff_held else DELIVERY[p.delivery_status] }}</span>
+  <span class="mute">{{ oslo(p.planned_publish) }}</span></div>
+{% else %}<p class="mute">No scheduled handoffs.</p>{% endfor %}</div>
+{% endblock %}

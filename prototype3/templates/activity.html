@@ -12,7 +12,7 @@
 <section class="card">
   <ul class="feed">
     {% for a in rows %}
-    <li>{% if a.link %}<a href="{{ a.link }}">{% endif %}<strong>{{ a.name or 'Someone' }}</strong> {{ a.text }}{% if a.link %}</a>{% endif %}
+    <li>{% if a.link %}<a href="{{ request.script_root }}{{ a.link }}">{% endif %}<strong>{{ a.name or 'Someone' }}</strong> {{ a.text }}{% if a.link %}</a>{% endif %}
       <span class="muted small">{% if a.client_name %}{{ a.client_name }} · {% endif %}{{ to_oslo(a.created) }}</span></li>
     {% else %}<li class="muted">Nothing yet.</li>{% endfor %}
   </ul>
