@@ -5,10 +5,19 @@
 <section class="card narrow">
   <div class="brand" style="padding:0 0 1rem"><span class="logo">{{ icon('clapperboard') }}</span><span>Content pipeline</span></div>
   <h1>{{ 'Create a profile' if new else 'Log in' }}</h1>
-  <p class="muted">{{ 'Your clips, posts and channels belong to your profile. Nobody else can see them or post for you.' if new else 'Use your profile name and password.' }}</p>
+  <p class="muted">{{ 'Your clips, posts and channels belong to your profile. Nobody else can see them or post for you.' if new else ('Pick a profile to open it.' if open_profiles else 'Use your profile name and password.') }}</p>
+  {% if open_profiles %}
   <form method="post">
     <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-    <label>Name <input name="name" value="{{ name }}" maxlength="40" autocomplete="username" autocapitalize="none" required {{ 'autofocus' if not name }}></label>
+    {% for p in open_profiles %}
+    <button class="outline block lg" name="pick" value="{{ p.id }}" style="margin-top:.5rem">{{ icon('user') }}Continue as {{ p.name }}</button>
+    {% endfor %}
+  </form>
+  <p class="muted small" style="margin:1.25rem 0">Or log in with a password:</p>
+  {% endif %}
+  <form method="post">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label>Name <input name="name" value="{{ name }}" maxlength="40" autocomplete="username" autocapitalize="none" required {{ 'autofocus' if not name and not open_profiles }}></label>
     <label>Password {% if new %}<span class="hint">at least 8 characters</span>{% endif %}
       <input name="password" type="password" {% if new %}minlength="8" autocomplete="new-password"{% else %}autocomplete="current-password"{% endif %} required {{ 'autofocus' if name }}></label>
     {% if new %}

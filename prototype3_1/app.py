@@ -461,7 +461,12 @@ def register_routes(app):
             if current_user():
                 return redirect(url_for("home"))
             name = request.form.get("name", "")
-            if request.method == "POST":
+            if "pick" in request.form:
+                problem = prof.pick(request.form.get("pick", type=int))
+                if problem is None:
+                    return after_login()
+                flash(problem)
+            elif request.method == "POST":
                 if "X-Forwarded-For" not in request.headers:
                     app.logger.warning("Login without X-Forwarded-For. If a proxy is in front, it must pass "
                                        "this on, or wrong passwords count for all visitors together.")
@@ -469,7 +474,7 @@ def register_routes(app):
                 if problem is None:
                     return after_login()
                 flash(problem)
-            return render_template("profile.html", new=False, name=name)
+            return render_template("profile.html", new=False, name=name, open_profiles=prof.open_profiles())
         if request.method == "POST":
             user = get_db().execute(
                 "SELECT * FROM users WHERE email = ? AND active = 1",
@@ -523,7 +528,7 @@ def register_routes(app):
     @app.route("/settings")
     @profile_page
     def settings():
-        return render_template("settings.html", profile_name=prof.current()["name"], others=prof.other_logins(),
+        return render_template("settings.html", profile_name=prof.current()["name"], is_open=prof.current()["open"], others=prof.other_logins(),
                                yt=youtube.for_page(prof.folder()), yt_ready=youtube.ready())
 
     @app.route("/settings/password", methods=["POST"])
@@ -531,6 +536,15 @@ def register_routes(app):
     def change_password():
         problem = prof.change_password(*(request.form.get(k, "") for k in ("old", "new", "again")))
         flash(problem or "Your password is changed, and your other devices are logged out.")
+        return redirect(url_for("settings"))
+
+    @app.route("/settings/open", methods=["POST"])
+    @profile_page
+    def open_profile():
+        on = request.form.get("on") == "1"
+        problem = prof.set_open(on, request.form.get("password", ""))
+        flash(problem or ("This profile is on the login page now and opens without a password." if on else
+                          "This profile needs its password again, and your other devices are logged out."))
         return redirect(url_for("settings"))
 
     @app.route("/settings/log-out-others", methods=["POST"])

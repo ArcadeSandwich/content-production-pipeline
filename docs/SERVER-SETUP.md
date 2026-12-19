@@ -14,7 +14,7 @@ For the chat that looks after the server. The Admin is not a programmer, so plea
 - `python -m website.autoupdate` runs the website on the server and looks at GitHub once a minute. When there is something new, it downloads it, checks that it loads, and restarts the website. The Admin then refreshes the page.
 
 ## Keep it private
-**Prototype 3.1 has profiles:** people make their own name and password, and only see their own things. But anyone who can open the site can make a profile. Do not put it on an open web address.
+**Prototype 3.1 has profiles:** people make their own name and password, and only see their own things. But anyone who can open the site can make a profile, and can use any profile that has "Log in without a password" switched on in Settings, including its YouTube channel. Do not put it on an open web address.
 - **Suggested: Tailscale.** It works from anywhere on the Admin's own devices. Use `tailscale serve`, never `tailscale funnel`.
 - **If the Admin wants a normal public address:** put a password in front of the whole site (in Caddy, nginx or Cloudflare Access) before it goes live.
 - Prototypes 1 to 3 are switched off, because they have no login. Do not add `--old-prototypes` to the start command without asking the Admin: on the same address, they could be used to act as someone who is logged in to 3.1.

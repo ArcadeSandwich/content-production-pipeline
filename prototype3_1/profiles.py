@@ -32,7 +32,8 @@ CREATE TABLE IF NOT EXISTS profiles (
     name_key TEXT NOT NULL UNIQUE,      -- the name without capitals and extra spaces
     pw_hash TEXT NOT NULL,
     folder TEXT NOT NULL UNIQUE,
-    created REAL NOT NULL
+    created REAL NOT NULL,
+    open INTEGER NOT NULL DEFAULT 0     -- 1 = on the login page, and opens without a password
 );
 CREATE TABLE IF NOT EXISTS logins (
     token_hash TEXT PRIMARY KEY,        -- logging out deletes the row, so an old cookie stops working
@@ -80,6 +81,8 @@ def setup(app):
     app.teardown_appcontext(close)
     con = _connect(app)
     con.executescript(SCHEMA)
+    if "open" not in [c["name"] for c in con.execute("PRAGMA table_info(profiles)")]:   # made before this existed
+        con.execute("ALTER TABLE profiles ADD COLUMN open INTEGER NOT NULL DEFAULT 0")
     for row in con.execute("SELECT id, folder FROM profiles"):
         path = _folder(app, row["folder"]) / "app.db"
         # One damaged profile must not stop the website for everyone. Its folder is not made again
@@ -206,9 +209,35 @@ def log_in(name, password, address):
     if not (row and right):
         return "Wrong name or password."
     accounts().executemany("DELETE FROM tries WHERE id = ?", [(i,) for i in ids])
+    return _enter(row)
+
+
+def _enter(row):
     if not (_folder(current_app, row["folder"]) / "app.db").exists():
         return "This profile's data is missing on the server, so it can't be opened."
     _start(row["id"])
+    return None
+
+
+def open_profiles():
+    """The profiles anyone who can reach the website may use without a password."""
+    return accounts().execute("SELECT id, name FROM profiles WHERE open = 1 ORDER BY name_key").fetchall()
+
+
+def pick(profile_id):
+    """Log in to an open profile. Returns None when it worked, else the message to show."""
+    row = accounts().execute("SELECT * FROM profiles WHERE id = ? AND open = 1", (profile_id,)).fetchone()
+    return _enter(row) if row else "That profile needs its password."
+
+
+def set_open(on, password):
+    """Closing also logs out every other browser. Returns None when it worked, else the message to show."""
+    problem = _check_mine(password)   # also when closing: nobody should close a profile they can't open again
+    if problem:
+        return problem
+    accounts().execute("UPDATE profiles SET open = ? WHERE id = ?", (int(on), current()["id"]))
+    if not on:
+        end_others()
     return None
 
 
@@ -234,22 +263,28 @@ def end_others():
                        (current()["id"], _hash(session["login"])))
 
 
-def change_password(old, new, again):
-    """Also logs out every other browser. Returns None when it worked, else the message to show."""
+def _check_mine(password):
+    """Is this the logged-in profile's password? Returns None if it is, else the message."""
     me = current()
-    problem = _password_problem(new, again)
-    if problem:
-        return problem
     ok, ids = _allowed({f"change:{me['id']}": LIMITS["pair"]})
     if not ok:
         return TOO_MANY
-    if not check_password_hash(me["pw_hash"], old[:MAX_PASSWORD + 1]):
+    if not check_password_hash(me["pw_hash"], password[:MAX_PASSWORD + 1]):
         return "That is not your password now. Nothing was changed."
+    accounts().executemany("DELETE FROM tries WHERE id = ?", [(i,) for i in ids])
+    return None
+
+
+def change_password(old, new, again):
+    """Also logs out every other browser. Returns None when it worked, else the message to show."""
+    me = current()
+    problem = _password_problem(new, again) or _check_mine(old)
+    if problem:
+        return problem
     con, new_hash = accounts(), generate_password_hash(new)
     con.execute("BEGIN IMMEDIATE")
     con.execute("UPDATE profiles SET pw_hash = ? WHERE id = ?", (new_hash, me["id"]))
     end_others()
-    con.executemany("DELETE FROM tries WHERE id = ?", [(i,) for i in ids])
     con.execute("COMMIT")
     return None
 

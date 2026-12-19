@@ -120,3 +120,4 @@ REPORT sent to Main PC on 2026-12-09.
 - The Admin said yes to the `cryptography` library. `prototype3_1/locked.py` encrypts each saved connection; the key is made by itself on first use, in `.content-pipeline/saved-connections.key`.
 - On Windows the key is also locked to the Windows account that runs the website, so copied files do not open elsewhere. Programs running as that same account can still open them: the website has to, to post on a schedule.
 - On Linux the key is guarded only by file permissions. Whoever has both the key and the `youtube` folder can open the connections.
+- The Admin asked for their profile to be selectable for everyone while access is closed. Settings has a switch, "Log in without a password", off by default. It puts that profile on the login page as a button. Switch it off before anyone else gets access to the website.

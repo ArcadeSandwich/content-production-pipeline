@@ -102,6 +102,39 @@ class Profiles(unittest.TestCase):
         c.set_cookie("p31_session", old)
         self.assertEqual(c.get("/").status_code, 302, "a copied cookie must stop working after logging out")
 
+    def test_open_profile(self):
+        ada, bo = self.person("Ada"), self.person("Bo")
+        c = self.app.test_client()
+        self.assertNotIn("Continue as", c.get("/login").text)
+        self.assertIn("needs its password", self.post(c, "/login", pick="1").text)
+        self.assertEqual(c.get("/").status_code, 302)
+        self.post(ada, "/settings/open", on="1", password="wrong password")
+        self.assertNotIn("Continue as", c.get("/login").text)
+        self.post(ada, "/settings/open", on="1", password="correct horse")
+        page = c.get("/login").text
+        self.assertIn("Continue as Ada", page)
+        self.assertNotIn("Continue as Bo", page)
+        for wrong in ("2", "99", "x", ""):   # 2 is Bo, who did not switch it on
+            self.assertEqual(self.post(c, "/login", pick=wrong).status_code, 200, wrong)
+        self.assertEqual(c.post("/login", data={"pick": "1"}).status_code, 400)   # not from another website
+        self.assertTrue(self.post(c, "/login?next=/settings", pick="1").headers["Location"].endswith("/settings"))
+        self.assertIn("Log out Ada", c.get("/").text)
+        self.post(ada, "/settings/open", on="0", password="correct horse")
+        self.assertEqual(c.get("/").status_code, 302, "closing logs the others out")
+        self.assertNotIn("Continue as", c.get("/login").text)
+        self.assertEqual(ada.get("/").status_code, 200)
+        self.assertEqual(bo.get("/").status_code, 200)
+
+    def test_accounts_from_before_open_profiles(self):
+        self.person("Ada")
+        con = profiles.sqlite3.connect(self.inst / "accounts.db")
+        con.execute("ALTER TABLE profiles DROP COLUMN open")
+        con.commit()
+        con.close()
+        self.app = create_app(self.inst, profiles=True)
+        self.assertNotIn("Continue as", self.app.test_client().get("/login").text)
+        self.assertEqual(self.log_in("Ada", "correct horse")[1].status_code, 302)
+
     def test_names_and_passwords(self):
         self.person("Ada")
         c = self.app.test_client()

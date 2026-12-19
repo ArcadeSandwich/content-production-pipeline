@@ -72,5 +72,17 @@
     </form>
     {% endif %}
   </section>
+  <section class="card" id="open">
+    <div class="cardhead"><h2>{{ icon('user') }}Log in without a password</h2>
+      <span class="badge">{{ 'On' if is_open else 'Off' }}</span></div>
+    <p style="margin-top:0">{% if is_open %}This profile is a button on the login page. Anyone who can open this website can use it, see its clips and post to its connected channels.{% else %}Puts this profile on the login page as a button. Then anyone who can open this website can use it, see its clips and post to its connected channels.{% endif %}</p>
+    <form method="post" action="{{ url_for('open_profile') }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="username" value="{{ profile_name }}" autocomplete="username">
+      <input type="hidden" name="on" value="{{ 0 if is_open else 1 }}">
+      <label>Password now <input name="password" type="password" autocomplete="current-password" required></label>
+      <div class="formfoot"><button class="outline">{{ 'Ask for the password again' if is_open else 'Switch on' }}</button></div>
+    </form>
+  </section>
 </div>
 {% endblock %}
