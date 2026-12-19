@@ -141,6 +141,22 @@ CREATE TABLE IF NOT EXISTS publish_log (
     result TEXT NOT NULL,
     created TEXT NOT NULL
 );
+-- Posting to YouTube (posting.py). One row per post, so a post can't go out twice.
+-- status: sending | stopped (safe to try again) | unsure (may be on YouTube) | done
+CREATE TABLE IF NOT EXISTS youtube_posts (
+    post_id INTEGER PRIMARY KEY REFERENCES posts(id),
+    status TEXT NOT NULL,
+    details TEXT NOT NULL,                      -- JSON: the file and everything YouTube gets
+    sent INTEGER NOT NULL DEFAULT 0,            -- bytes YouTube has
+    address BLOB,                               -- YouTube's address for this upload, locked
+    address_details TEXT,                       -- the details that address was asked for with
+    finishing INTEGER NOT NULL DEFAULT 0,       -- 1 = the last piece was sent, so there may be a video
+    video_id TEXT,
+    message TEXT NOT NULL DEFAULT '',
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    created TEXT NOT NULL,
+    updated TEXT NOT NULL
+);
 """
 
 

@@ -44,7 +44,7 @@
 
   <section class="card formsec">
     <h2>{{ icon('send') }}Platforms</h2>
-    <p class="sub">Tick a platform to open its own settings. Posting is simulated in this prototype.</p>
+    <p class="sub">{{ 'Only YouTube works so far, and videos always go up as private for now.' if profiles else 'Tick a platform to open its own settings. Posting is simulated in this prototype.' }}</p>
     <div class="pfboxes">
       {% for key, spec in PLATFORMS.items() %}
       {% set on = key in chosen %}

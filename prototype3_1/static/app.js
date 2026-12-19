@@ -139,6 +139,36 @@
     look();
   });
 
+  // ----- a moving bar under a progress text. null takes it away -----
+  const bar = (text, percent) => {
+    let b = text.nextElementSibling;
+    if (!b || !b.classList.contains('progress')) {
+      if (percent === null) return;
+      b = document.createElement('div'); b.className = 'progress'; b.setAttribute('aria-hidden', 'true');
+      b.appendChild(document.createElement('span')); text.after(b);
+    }
+    if (percent === null) b.remove(); else b.firstChild.style.width = `${Math.max(2, percent)}%`;
+  };
+
+  // ----- posting to YouTube: say how far it is, and show the result when it is finished -----
+  document.querySelectorAll('[data-posting]').forEach(el => {
+    bar(el, parseInt(el.dataset.percent, 10) || 0);
+    const look = async () => {
+      try {
+        const r = await fetch(el.dataset.posting, { headers: { 'X-CSRF': '1' } });
+        if (r.status === 401) { el.textContent = 'You are logged out. Log in to see how it went.'; bar(el, null); return; }
+        if (r.ok) {
+          const s = await r.json();
+          if (s.status !== 'sending') { location.reload(); return; }
+          bar(el, s.percent >= 99 ? 100 : s.percent);
+          el.textContent = s.percent >= 99 ? 'Sent. Waiting for YouTube to finish…' : `Sending to YouTube… ${s.percent}%`;
+        } else el.textContent = `The website answered with error ${r.status}. Trying again…`;
+      } catch { el.textContent = 'No connection to the website. Trying again…'; }
+      setTimeout(look, 2000);
+    };
+    look();
+  });
+
   // ----- uploads: files go in small pieces (see pieces.py), then the form itself is sent -----
   const PIECE = 8 * 1024 * 1024;
   document.querySelectorAll('form[data-pieces]').forEach(form => {
@@ -176,7 +206,7 @@
       const total = files.reduce((n, f) => n + f.size, 0) || 1;
       let before = 0;
       const label = files.length > 1 ? `${files.length} videos` : files[0].name;
-      const report = at => { msg.textContent = `Uploading ${label}… ${Math.floor((before + at) / total * 100)}%. Keep this page open.`; };
+      const report = at => { bar(msg, (before + at) / total * 100); msg.textContent = `Uploading ${label}… ${Math.floor((before + at) / total * 100)}%. Keep this page open.`; };
       const sent = [];
       try {
         for (const f of files) {
@@ -186,7 +216,7 @@
           before += f.size;
           sent.push({ id, name: f.name, size: f.size });
         }
-      } catch (problem) { busy = false; input.value = ''; msg.textContent = `Not uploaded. ${problem.message}`; return; }
+      } catch (problem) { busy = false; bar(msg, null); input.value = ''; msg.textContent = `Not uploaded. ${problem.message}`; return; }
       sent.forEach(s => { const h = document.createElement('input'); h.type = 'hidden'; h.name = 'piece'; h.value = JSON.stringify(s); form.appendChild(h); });
       input.disabled = true; busy = false;
       msg.textContent = 'Uploaded. Saving…';

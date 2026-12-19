@@ -124,3 +124,8 @@ REPORT sent to Main PC on 2026-12-09.
 - The Admin connected YouTube on the main PC for the first time, and it works.
 - The first real clip (4K HEVC, 60 fps, 324 MB) uploaded fine but the browser could not show it, so the library kept "loading". `prototype3_1/previews.py` now makes a picture and a light copy (720p H.264) with FFmpeg in the background. The original is untouched and is what gets posted. Older videos get theirs the first time they are opened.
 - The server's website is at https://content.arcadesandwich.com, through a Cloudflare tunnel and behind one shared password. Cloudflare refuses requests over 100 MB on its smaller plans, so a 324 MB clip could not get through. Uploads now go in pieces of 8 MB (`prototype3_1/pieces.py`), and a lost piece is sent again.
+- Step 3 built: "Post to YouTube now" on a post's page (`prototype3_1/posting.py`). It sends the original file, always as a private video. The Privacy choice and the publish time on the post are not used yet.
+- No double posts: YouTube gives each upload its own address, which can make one video at most. It is saved (encrypted) before the first piece goes out. After a lost connection or a restart the website asks YouTube how far it got and goes on from there. If YouTube no longer knows the address after the last piece was sent, the page says it is not sure, and only the person can choose to post again.
+- With profiles, nobody has to approve a post, and "Rights not checked" no longer blocks posting. "Don't use" and the "not before" date still do.
+- Tested with a pretend YouTube only. The first real upload is the Admin's to start.
+- The website on the main PC stops when the desktop app stops it. The Tailscale address then gives error 502, although Tailscale itself is fine.

@@ -196,6 +196,11 @@ label.check { display: inline-flex; align-items: center; gap: .5rem; font-weight
 .marks-tag { background: var(--orange-soft); color: var(--orange-ink); }
 
 /* ---------- alerts and toasts ---------- */
+.progress { height: .5rem; margin: .5rem 0 .75rem; border-radius: 99px; overflow: hidden; background: color-mix(in srgb, currentColor 15%, transparent); }
+.progress span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #7c5cff, #c9b8ff, #7c5cff) 0 0 / 200% 100%;
+  transition: width 1.5s ease-in-out; animation: progress 1.6s linear infinite; }
+@keyframes progress { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .progress span { animation: none; transition: none; } }
 .alert { display: flex; gap: .75rem; align-items: flex-start; padding: .85rem 1rem; border-radius: var(--radius-lg);
          border: 1px solid var(--border); background: var(--card); margin-bottom: 1rem; font-size: .875rem; }
 .alert .icon { margin-top: .15rem; }

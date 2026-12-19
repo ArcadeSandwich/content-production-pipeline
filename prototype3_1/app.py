@@ -24,7 +24,7 @@ from . import db as dbmod
 from . import profiles as prof
 from . import youtube
 from .db import get_db
-from . import pieces, previews
+from . import pieces, posting, previews
 from .media import probe, store_upload, stored_path
 from .platforms import PLATFORMS, read_platform_form
 
@@ -263,14 +263,16 @@ def artists_of(client_id):
 # ---------- rights and changes ----------
 
 def rights_problem(version_id):
-    """Why this video may not be posted yet, or None if it may."""
+    """Why this video may not be posted yet, or None if it may.
+
+    With profiles nobody approves for anyone else: the person says yes when they press Post."""
     a = get_db().execute("SELECT a.rights, a.not_before FROM versions v JOIN assets a ON a.id = v.asset_id "
                          "WHERE v.id = ?", (version_id,)).fetchone()
     if a is None:
         return "The post has no video."
     if a["rights"] == "dont":
         return "The video is marked \u201cDon't use\u201d."
-    if a["rights"] == "unchecked":
+    if a["rights"] == "unchecked" and not current_app.config["PROFILES"]:
         return "Nobody has checked the rights for this video yet (see the video's Rights box)."
     if a["not_before"] and a["not_before"] > oslo_today().isoformat():
         return f"The video can't be posted before {a['not_before']}."
@@ -1046,7 +1048,8 @@ def register_routes(app):
         pre = request.args.get("version", type=int)
         pre_row = version_row(pre) if pre else None
         cid = use_client(pre_row["client_id"] if pre_row else None)
-        return render_template("post_form.html", post=None, chosen={}, versions=version_choices(cid),
+        return render_template("post_form.html", post=None,
+                               chosen={"youtube": {}} if app.config["PROFILES"] else {}, versions=version_choices(cid),
                                preselect=pre, publish_input="", campaigns=campaigns_of(cid),
                                campaign_pre=request.args.get("campaign", type=int))
 
@@ -1057,6 +1060,9 @@ def register_routes(app):
         use_client(p["client_id"])
         if p["status"] == "published":
             flash("Published posts can't be edited.")
+            return redirect(url_for("post", post_id=post_id))
+        if app.config["PROFILES"] and (posting.state(prof.folder(), post_id) or {}).get("status") == "sending":
+            flash("This post is on its way to YouTube, so it can't be changed now.")
             return redirect(url_for("post", post_id=post_id))
         if request.method == "POST":
             save_post_form(p)
@@ -1107,7 +1113,46 @@ def register_routes(app):
         return render_template("post_view.html", p=p, shown=shown, v=v, review=review, reviews=reviews,
                                decisions=decisions, comments=comments, log=log, client=client,
                                changes=changes, changes_title=changes_title, campaign=campaign,
-                               rights=rights)
+                               rights=rights, **youtube_box(p))
+
+    def youtube_box(p):
+        """What the YouTube box on a post's page shows. Only with profiles."""
+        if not app.config["PROFILES"] or "youtube" not in json.loads(p["platforms"]):
+            return {}
+        return {"yt_box": True, "yt": posting.state(prof.folder(), p["id"]),
+                "yt_channel": youtube.for_page(prof.folder())}
+
+    @app.route("/post/<int:post_id>/youtube", methods=["POST"])
+    @profile_page
+    def post_to_youtube(post_id):
+        p = load_post(post_id)
+        back = redirect(url_for("post", post_id=post_id))
+        try:
+            if "youtube" not in json.loads(p["platforms"]) or not p["version_id"]:
+                raise youtube.Problem("Choose a video and tick YouTube first.")
+            problem = rights_problem(p["version_id"])
+            if problem:
+                raise youtube.Problem(problem)
+            channel = youtube.for_page(prof.folder())
+            if not channel or channel["ended"]:
+                raise youtube.Problem("Connect YouTube in Settings first.")
+            before = posting.state(prof.folder(), post_id)
+            if p["status"] == "published" and (before or {}).get("status") not in ("stopped", "unsure"):
+                raise youtube.Problem("This post is already posted.")
+            v, path = video_file(p["version_id"])
+            if not posting.start(prof.folder(), post_id, posting.details(p, v, path), current_user()["id"],
+                                 again=request.form.get("again") == "1"):
+                raise youtube.Problem("This post is already on its way or posted.")
+        except youtube.Problem as problem:
+            flash(str(problem))
+        return back
+
+    @app.route("/post/<int:post_id>/youtube/state")
+    @profile_page
+    def post_to_youtube_state(post_id):
+        load_post(post_id)
+        s = posting.state(prof.folder(), post_id) or abort(404)
+        return {"status": s["status"], "percent": s["percent"]}
 
     @app.route("/post/<int:post_id>/send", methods=["POST"])
     @login_required(roles=STAFF)
@@ -1179,6 +1224,9 @@ def register_routes(app):
     @login_required(roles=("manager",))
     def publish(post_id):
         p = load_post(post_id)
+        if app.config["PROFILES"]:   # this one only pretends; with profiles posting is real
+            flash("Use \u201cPost to YouTube now\u201d on the post.")
+            return redirect(url_for("post", post_id=post_id))
         review = current_review(post_id)
         approved = review and get_db().execute(
             "SELECT 1 FROM decisions WHERE review_id = ? AND decision = 'approved'", (review["id"],)).fetchone()

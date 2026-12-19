@@ -14,11 +14,11 @@
   {% if staff %}
   <div class="actions">
     {% if p.status != 'published' %}<a class="btn outline" href="{{ url_for('edit_post', post_id=p.id) }}">{{ icon('pencil') }}Edit</a>{% endif %}
-    {% if p.status in ('draft', 'changes_requested') %}
+    {% if p.status in ('draft', 'changes_requested') and not profiles %}
       <form method="post" action="{{ url_for('send_for_review', post_id=p.id) }}">
         <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button>{{ icon('send') }}Send for review</button></form>
     {% endif %}
-    {% if p.status == 'approved' and g.user.role == 'manager' %}
+    {% if p.status == 'approved' and g.user.role == 'manager' and not profiles %}
       <form method="post" action="{{ url_for('publish', post_id=p.id) }}" data-confirm="Publish this post now?"
             data-confirm-text="This marks the post as published. It can't be edited afterwards. Posting is simulated in this prototype." data-confirm-ok="Publish now">
         <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="brand">{{ icon('upload') }}Publish now (simulated)</button></form>
@@ -34,6 +34,33 @@
 <section class="card changes">
   <div class="cardhead"><h2>{{ icon('compare') }}{{ changes_title }}</h2></div>
   <dl>{% for what, how in changes %}<dt>{{ what }}</dt><dd>{{ how }}</dd>{% endfor %}</dl>
+</section>
+{% endif %}
+
+{% if yt_box %}
+<section class="card" id="youtube" style="margin-top:1rem">
+  <div class="cardhead"><h2>{{ icon('upload') }}YouTube</h2></div>
+  {% set st = yt.status if yt else '' %}
+  {% if st == 'sending' %}
+  <p role="status" data-percent="{{ yt.percent }}" data-posting="{{ url_for('post_to_youtube_state', post_id=p.id) }}">Sending to YouTube… {{ yt.percent }}%</p>
+  <p class="muted small">You can leave this page. The website keeps sending as long as it runs.</p>
+  {% elif st == 'done' %}
+  <div class="alert info">{{ icon('circle-check') }}<div>Posted as a private video, {{ to_oslo(yt.updated) }}. Only you can see it.
+    <a href="https://www.youtube.com/watch?v={{ yt.video_id|urlencode }}" target="_blank" rel="noopener noreferrer">Watch it on YouTube</a> ·
+    <a href="https://studio.youtube.com/video/{{ yt.video_id|urlencode }}/edit" target="_blank" rel="noopener noreferrer">Open in YouTube Studio</a></div></div>
+  {% else %}
+  {% if yt %}<div class="alert {{ 'warn' if st == 'unsure' else 'bad' }}" style="margin-bottom:.75rem">{{ icon('alert') }}<div>{{ yt.message }}{% if st == 'unsure' %} <a href="https://studio.youtube.com" target="_blank" rel="noopener noreferrer">Open YouTube Studio</a>{% endif %}</div></div>{% endif %}
+  {% if not yt_channel or yt_channel.ended %}
+  <p>{{ 'Google ended the connection to YouTube.' if yt_channel else 'YouTube is not connected yet.' }} <a class="link" href="{{ url_for('settings') }}">Connect it in Settings</a>.</p>
+  {% elif st or p.status != 'published' %}
+  <form method="post" action="{{ url_for('post_to_youtube', post_id=p.id) }}" data-confirm="{{ 'Post it once more?' if st == 'unsure' else 'Post this to YouTube now?' }}"
+        data-confirm-text="{{ 'If the first one did arrive, the channel gets the video twice. ' if st == 'unsure' }}It goes to {{ yt_channel.channel }} as a private video that only you can see. Only post videos you have the rights to." data-confirm-ok="Post now">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    {% if st == 'unsure' %}<input type="hidden" name="again" value="1">{% endif %}
+    <button class="brand">{{ icon('upload') }}{{ 'Try again' if st == 'stopped' else 'Post again' if st == 'unsure' else 'Post to YouTube now' }}</button></form>
+  <p class="muted small">It goes to {{ yt_channel.channel }}, always as a private video for now.{% if p.publish_at %} It goes out when you press the button: the publish time is not used yet.{% endif %}</p>
+  {% endif %}
+  {% endif %}
 </section>
 {% endif %}
 
