@@ -19,7 +19,7 @@ parser.add_argument("--check", action="store_true", help="only check that everyt
 args = parser.parse_args()
 
 site = create_site({"/prototype2": args.prototype2_data} if args.prototype2_data else None, args.require_login,
-                   args.old_prototypes, args.google_dir)
+                   args.old_prototypes, args.google_dir, background=not args.check)
 if args.check:
     print("The website loads.")
 else:

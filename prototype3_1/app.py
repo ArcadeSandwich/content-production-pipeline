@@ -1,4 +1,4 @@
-"""Content pipeline web app: prototype 3.1, a visual overhaul of prototype 3 (same logic, new interface).
+"""Content pipeline web app: prototype 3.2. Built on 3.1, so its folder and web address still say 3.1.
 
 Workflow: upload -> library -> draft -> send for review -> artist approves
 -> publish (simulated) or save to phone.
@@ -24,7 +24,7 @@ from . import db as dbmod
 from . import profiles as prof
 from . import youtube
 from .db import get_db
-from . import pieces, posting, previews
+from . import clock, pieces, posting, previews
 from .media import probe, store_upload, stored_path
 from .platforms import PLATFORMS, read_platform_form
 
@@ -32,10 +32,15 @@ OSLO = ZoneInfo("Europe/Oslo")
 STATUS_LABEL = {
     "draft": "Draft", "in_review": "Waiting for approval",
     "changes_requested": "Changes requested", "approved": "Approved",
-    "published": "Published",
+    "scheduled": "Scheduled", "published": "Published",
 }
+PROFILE_STATUSES = ("draft", "scheduled", "published")   # with profiles nobody approves anything
 ARTIST_VISIBLE = ("in_review", "changes_requested", "approved", "published")
 RIGHTS_LABEL = {"unchecked": "Rights not checked", "ok": "OK to use", "dont": "Don't use"}
+
+
+class BadTime(Exception):
+    """Not a date and time that can be used."""
 
 
 def now():
@@ -52,7 +57,12 @@ def oslo_input_to_utc(value):
     """'2026-12-10T18:00' typed in Oslo time -> UTC ISO string."""
     if not value:
         return None
-    local = datetime.fromisoformat(value).replace(tzinfo=OSLO)
+    try:
+        local = datetime.fromisoformat(value).replace(tzinfo=OSLO)
+        if not 2000 <= local.year <= 2100:
+            raise ValueError
+    except ValueError:
+        raise BadTime from None
     return local.astimezone(timezone.utc).isoformat(timespec="seconds")
 
 
@@ -373,7 +383,13 @@ def register_routes(app):
 
     @app.context_processor
     def profile_mode():
-        return {"profiles": app.config["PROFILES"]}
+        return {"profiles": app.config["PROFILES"],
+                "statuses": PROFILE_STATUSES if app.config["PROFILES"] else [s for s in STATUS_LABEL if s != "scheduled"]}
+
+    @app.errorhandler(BadTime)
+    def bad_time(_problem):
+        flash("The publish time could not be read, so nothing was saved. Choose a date and a time.")
+        return redirect(request.url)
 
     # ---------- sign-in ----------
 
@@ -413,7 +429,19 @@ def register_routes(app):
             "WHERE p.status != 'published'").fetchall()
         nowu = datetime.now(timezone.utc)
         attention = []
-        for p in open_posts:
+        if app.config["PROFILES"]:
+            stuck = {r["post_id"]: r for r in db.execute(
+                "SELECT * FROM youtube_posts WHERE status IN ('stopped', 'unsure')").fetchall()}
+            for p in open_posts:
+                t = datetime.fromisoformat(p["publish_at"]) if p["publish_at"] else None
+                if p["id"] in stuck:
+                    s = stuck[p["id"]]
+                    attention.append((p, s["message"] + (" The website keeps trying." if s["later"] else ""), "warn"))
+                elif p["status"] == "draft" and t and t <= nowu:
+                    attention.append((p, f"Not posted. Its time was {to_oslo(p['publish_at'])}", "warn"))
+                elif p["status"] == "draft" and t and t - nowu < timedelta(hours=48):
+                    attention.append((p, f"Should go out {to_oslo(p['publish_at'])}, but is not scheduled yet", "warn"))
+        for p in [] if app.config["PROFILES"] else open_posts:
             t = datetime.fromisoformat(p["publish_at"]) if p["publish_at"] else None
             soon = t is not None and t - nowu < timedelta(hours=48)
             when = to_oslo(p["publish_at"])
@@ -431,6 +459,8 @@ def register_routes(app):
             elif p["status"] == "in_review" and soon:
                 attention.append((p, f"Goes out {when}, still waiting for the artist", "warn"))
         waiting = sorted([p for p in open_posts if p["status"] == "in_review"], key=lambda p: p["updated"])
+        if app.config["PROFILES"]:
+            waiting = sorted([p for p in open_posts if p["status"] == "scheduled"], key=lambda p: p["publish_at"])
         today = oslo_today()
         days = [today + timedelta(days=i) for i in range(7)]
         week = defaultdict(list)
@@ -724,6 +754,11 @@ def register_routes(app):
         """The files in this form, whether they came along with it or in pieces before it."""
         whole = [f for f in request.files.getlist("file") if f and f.filename]
         sent, broken = pieces.collect(pieces_dir(), request.form.getlist("piece"))
+        for f in list(whole):
+            if not f.stream.read(1):
+                whole.remove(f)
+                flash(f"{f.filename} is empty, so it was not saved.")
+            f.stream.seek(0)
         if broken:
             flash(f"{', '.join(broken)} did not arrive completely. Upload it again.")
         return whole + sent, bool(broken)
@@ -740,8 +775,10 @@ def register_routes(app):
     @login_required(roles=STAFF)
     def upload_asset():
         db = get_db()
-        files, broken = uploaded_files()
         client_id = request.form.get("client_id", type=int)
+        if client_id and not db.execute("SELECT 1 FROM clients WHERE id = ?", (client_id,)).fetchone():
+            abort(404)
+        files, broken = uploaded_files()
         fallback = request.form.get("fallback", "horizontal")
         if not files or not client_id:
             if not broken:
@@ -965,7 +1002,8 @@ def register_routes(app):
             today = oslo_today()
             try:
                 y, m = (int(x) for x in request.args.get("m", "").split("-"))
-                date(y, m, 1)
+                if not 2000 <= date(y, m, 1).year <= 2100:
+                    raise ValueError
             except ValueError:
                 y, m = today.year, today.month
             by_day = defaultdict(list)
@@ -983,8 +1021,8 @@ def register_routes(app):
 
     def save_post_form(post=None):
         db = get_db()
-        version_id = request.form.get("version_id", type=int)
-        v = version_row(version_id) if version_id else None
+        v = version_row(request.form.get("version_id", type=int))
+        version_id = v["id"] if v else (post["version_id"] if post else None)
         client_id = v["client_id"] if v else (post["client_id"] if post else request.form.get("client_id", type=int))
         values = (request.form.get("title", "").strip() or "Untitled post",
                   request.form.get("caption", "").strip(),
@@ -1041,7 +1079,7 @@ def register_routes(app):
     @login_required(roles=STAFF)
     def new_post():
         if request.method == "POST":
-            if not request.form.get("version_id", type=int):
+            if not version_row(request.form.get("version_id", type=int)):
                 flash("Choose a video for the post.")
             else:
                 return redirect(url_for("post", post_id=save_post_form()))
@@ -1058,14 +1096,17 @@ def register_routes(app):
     def edit_post(post_id):
         p = load_post(post_id)
         use_client(p["client_id"])
-        if p["status"] == "published":
-            flash("Published posts can't be edited.")
+        if p["status"] in ("published", "scheduled"):
+            flash("It is on YouTube already. Change it in YouTube Studio." if app.config["PROFILES"] else
+                  "Published posts can't be edited.")
             return redirect(url_for("post", post_id=post_id))
         if app.config["PROFILES"] and (posting.state(prof.folder(), post_id) or {}).get("status") == "sending":
             flash("This post is on its way to YouTube, so it can't be changed now.")
             return redirect(url_for("post", post_id=post_id))
         if request.method == "POST":
             save_post_form(p)
+            if app.config["PROFILES"]:
+                posting.give_up(prof.folder(), post_id)
             return redirect(url_for("post", post_id=post_id))
         return render_template("post_form.html", post=p, chosen=json.loads(p["platforms"]),
                                versions=version_choices(p["client_id"]), preselect=p["version_id"],
@@ -1109,7 +1150,7 @@ def register_routes(app):
             changes_title = "What changed since the last version you saw"
         campaign = db.execute("SELECT id, name FROM campaigns WHERE id = ?",
                               (p["campaign_id"],)).fetchone() if p["campaign_id"] else None
-        rights = rights_problem(p["version_id"]) if is_staff(user) and p["status"] != "published" else None
+        rights = rights_problem(p["version_id"]) if is_staff(user) and p["status"] not in ("published", "scheduled") else None
         return render_template("post_view.html", p=p, shown=shown, v=v, review=review, reviews=reviews,
                                decisions=decisions, comments=comments, log=log, client=client,
                                changes=changes, changes_title=changes_title, campaign=campaign,
@@ -1137,15 +1178,42 @@ def register_routes(app):
             if not channel or channel["ended"]:
                 raise youtube.Problem("Connect YouTube in Settings first.")
             before = posting.state(prof.folder(), post_id)
-            if p["status"] == "published" and (before or {}).get("status") not in ("stopped", "unsure"):
+            if p["status"] in ("published", "scheduled") and (before or {}).get("status") not in ("stopped", "unsure"):
                 raise youtube.Problem("This post is already posted.")
             v, path = video_file(p["version_id"])
-            if not posting.start(prof.folder(), post_id, posting.details(p, v, path), current_user()["id"],
+            what = posting.details(p, v, path, scheduled=request.form.get("when") == "schedule")
+            if not posting.start(prof.folder(), post_id, what, current_user()["id"],
                                  again=request.form.get("again") == "1"):
                 raise youtube.Problem("This post is already on its way or posted.")
         except youtube.Problem as problem:
             flash(str(problem))
         return back
+
+    @app.route("/post/<int:post_id>/youtube/check", methods=["POST"])
+    @profile_page
+    def check_on_youtube(post_id):
+        load_post(post_id)
+        try:
+            posting.look_at_youtube(prof.folder(), post_id)
+            flash("Checked with YouTube just now.")
+        except youtube.Problem as problem:
+            flash(str(problem))
+        return redirect(url_for("post", post_id=post_id))
+
+    @app.route("/clock/check", methods=["POST"])
+    @profile_page
+    def check_clock():
+        try:
+            real, agreed = clock.check(max_age=0)
+            off = datetime.now(timezone.utc).timestamp() - real
+            flash(f"{agreed} clocks on the internet agree: it is "
+                  f"{datetime.fromtimestamp(real, OSLO).strftime('%H:%M:%S')} in Oslo. "
+                  + ("The website's computer has the right time." if abs(off) < 2 else
+                     f"The website's computer is {abs(off):.0f} seconds {'ahead' if off > 0 else 'behind'}. "
+                     "That does no harm: schedules use the internet's time."))
+        except clock.NoClock:
+            flash("The clocks on the internet can't be reached. Until they can, nothing can be scheduled.")
+        return redirect(url_for("settings"))
 
     @app.route("/post/<int:post_id>/youtube/state")
     @profile_page

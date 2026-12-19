@@ -45,6 +45,12 @@ def probe(path):
         return None
 
 
+def _ending(filename):
+    ext = Path(filename or "").suffix.lower()[:10]
+    # Windows can't save these, and a colon would hide the file inside another one.
+    return ".bin" if not ext or ext[-1] in " ." or any(c in '<>:"/\\|?*' or ord(c) < 32 for c in ext) else ext
+
+
 def store_upload(file_storage, media_dir):
     """Save an uploaded file under its SHA-256 name. Existing files are never overwritten.
 
@@ -52,7 +58,7 @@ def store_upload(file_storage, media_dir):
     """
     media_dir = Path(media_dir)
     media_dir.mkdir(parents=True, exist_ok=True)
-    ext = Path(file_storage.filename or "").suffix.lower()[:10] or ".bin"
+    ext = _ending(file_storage.filename)
     digest = hashlib.sha256()
     size = 0
     fd, tmp = tempfile.mkstemp(dir=media_dir, suffix=".part")
@@ -75,5 +81,5 @@ def store_upload(file_storage, media_dir):
 
 
 def stored_path(media_dir, sha, filename):
-    ext = Path(filename).suffix.lower()[:10] or ".bin"
+    ext = _ending(filename)
     return Path(media_dir) / sha[:2] / f"{sha}{ext}"

@@ -13,9 +13,9 @@
 {% set week_total = namespace(n=0) %}{% for d in days %}{% set week_total.n = week_total.n + (week[d]|length) %}{% endfor %}
 <div class="stats">
   <div class="card stat rise" style="--i:0"><div class="label">Needs your attention {{ icon('alert') }}</div>
-    <div class="value" data-count="{{ attention|length }}">{{ attention|length }}</div><div class="hint">late, blocked or not sent</div></div>
-  <div class="card stat rise" style="--i:1"><div class="label">Waiting for the artist {{ icon('hourglass') }}</div>
-    <div class="value" data-count="{{ waiting|length }}">{{ waiting|length }}</div><div class="hint">sent for approval</div></div>
+    <div class="value" data-count="{{ attention|length }}">{{ attention|length }}</div><div class="hint">{{ 'late, stopped or not scheduled' if profiles else 'late, blocked or not sent' }}</div></div>
+  <div class="card stat rise" style="--i:1"><div class="label">{{ 'Scheduled on YouTube' if profiles else 'Waiting for the artist' }} {{ icon('clapperboard' if profiles else 'hourglass') }}</div>
+    <div class="value" data-count="{{ waiting|length }}">{{ waiting|length }}</div><div class="hint">{{ 'go out by themselves' if profiles else 'sent for approval' }}</div></div>
   <div class="card stat rise" style="--i:2"><div class="label">Going out this week {{ icon('calendar-clock') }}</div>
     <div class="value" data-count="{{ week_total.n }}">{{ week_total.n }}</div><div class="hint">next 7 days</div></div>
   <div class="card stat rise" style="--i:3"><div class="label">Clients {{ icon('users') }}</div>
@@ -40,10 +40,10 @@
     </div>
   </section>
   <section class="card">
-    <div class="cardhead"><h2>{{ icon('hourglass') }}Waiting for the artist</h2>{% if waiting %}<span class="badge">{{ waiting|length }}</span>{% endif %}</div>
+    <div class="cardhead"><h2>{{ icon('clapperboard' if profiles else 'hourglass') }}{{ 'Scheduled on YouTube' if profiles else 'Waiting for the artist' }}</h2>{% if waiting %}<span class="badge">{{ waiting|length }}</span>{% endif %}</div>
     <div class="rows">
-    {% for p in waiting %}{{ postline(p, 'Sent ' ~ to_oslo(p.updated), 'k-info', 'send', loop.index) }}
-    {% else %}{{ empty('inbox', 'No posts are waiting for approval.') }}{% endfor %}
+    {% for p in waiting %}{{ postline(p, ('Goes out ' ~ to_oslo(p.publish_at)) if profiles else ('Sent ' ~ to_oslo(p.updated)), 'k-info', 'calendar-clock' if profiles else 'send', loop.index) }}
+    {% else %}{{ empty('inbox', 'Nothing is scheduled on YouTube.' if profiles else 'No posts are waiting for approval.') }}{% endfor %}
     </div>
   </section>
 </div>
@@ -73,7 +73,7 @@
     <a class="card ccard rise" style="--i:{{ loop.index }}" href="{{ url_for('library', client=k.c.id) }}">
       <span class="top"><span class="avatar">{{ initials(k.c.name) }}</span><strong>{{ k.c.name }}</strong></span>
       <span class="line">{{ icon('film') }}{{ k.videos }} video{{ '' if k.videos == 1 else 's' }}</span>
-      <span class="line">{{ icon('hourglass') }}{{ k.review }} waiting for approval</span>
+      {% if not profiles %}<span class="line">{{ icon('hourglass') }}{{ k.review }} waiting for approval</span>{% endif %}
       <span class="line">{{ icon('calendar-clock') }}{% if k.next %}Next: {{ k.next.title }}, {{ to_oslo(k.next.publish_at) }}{% else %}Nothing scheduled{% endif %}</span>
     </a>
     {% endfor %}

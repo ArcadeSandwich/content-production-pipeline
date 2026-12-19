@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_ui.html" import icon, status, initials, empty, player with context %}
 {% block title %}{{ shown.title }}{% endblock %}
-{% set can_decide = p.status == 'in_review' and review and g.user.role in ('artist', 'manager') %}
+{% set can_decide = not profiles and p.status == 'in_review' and review and g.user.role in ('artist', 'manager') %}
 {% block bodyclass %}{{ 'has-decidebar' if can_decide }}{% endblock %}
 {% block body %}
 {% set staff = g.user.role in ('manager', 'editor') %}
@@ -13,7 +13,7 @@
   </div>
   {% if staff %}
   <div class="actions">
-    {% if p.status != 'published' %}<a class="btn outline" href="{{ url_for('edit_post', post_id=p.id) }}">{{ icon('pencil') }}Edit</a>{% endif %}
+    {% if p.status not in ('published', 'scheduled') %}<a class="btn outline" href="{{ url_for('edit_post', post_id=p.id) }}">{{ icon('pencil') }}Edit</a>{% endif %}
     {% if p.status in ('draft', 'changes_requested') and not profiles %}
       <form method="post" action="{{ url_for('send_for_review', post_id=p.id) }}">
         <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button>{{ icon('send') }}Send for review</button></form>
@@ -45,20 +45,32 @@
   <p role="status" data-percent="{{ yt.percent }}" data-posting="{{ url_for('post_to_youtube_state', post_id=p.id) }}">Sending to YouTube… {{ yt.percent }}%</p>
   <p class="muted small">You can leave this page. The website keeps sending as long as it runs.</p>
   {% elif st == 'done' %}
-  <div class="alert info">{{ icon('circle-check') }}<div>Posted as a private video, {{ to_oslo(yt.updated) }}. Only you can see it.
+  <div class="alert info">{{ icon('circle-check') }}<div>
+    {% if yt.watch %}Scheduled. YouTube makes it public on <strong>{{ to_oslo(yt.publish_at) }}</strong> (Oslo), even if this website is off. Until then only you can see it. To change or cancel it, use YouTube Studio.
+    {% else %}It is on YouTube as {{ {'public': 'a public video', 'unlisted': 'an unlisted video, for people with the link'}.get(yt.privacy, 'a private video that only you can see') }}.{% endif %}
     <a href="https://www.youtube.com/watch?v={{ yt.video_id|urlencode }}" target="_blank" rel="noopener noreferrer">Watch it on YouTube</a> ·
     <a href="https://studio.youtube.com/video/{{ yt.video_id|urlencode }}/edit" target="_blank" rel="noopener noreferrer">Open in YouTube Studio</a></div></div>
+  {% if yt.message %}<div class="alert warn" style="margin-top:.75rem">{{ icon('alert') }}<div>{{ yt.message }}</div></div>{% endif %}
+  <form method="post" action="{{ url_for('check_on_youtube', post_id=p.id) }}" style="margin-top:.75rem">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="outline sm">Check with YouTube</button></form>
   {% else %}
-  {% if yt %}<div class="alert {{ 'warn' if st == 'unsure' else 'bad' }}" style="margin-bottom:.75rem">{{ icon('alert') }}<div>{{ yt.message }}{% if st == 'unsure' %} <a href="https://studio.youtube.com" target="_blank" rel="noopener noreferrer">Open YouTube Studio</a>{% endif %}</div></div>{% endif %}
+  {% if yt %}<div class="alert {{ 'bad' if st == 'stopped' and not yt.later else 'warn' }}" style="margin-bottom:.75rem">{{ icon('alert') }}<div>{{ yt.message }}{% if yt.later %} The website keeps trying by itself. To stop that, edit and save the post.{% endif %}{% if st == 'unsure' %} <a href="https://studio.youtube.com" target="_blank" rel="noopener noreferrer">Open YouTube Studio</a>{% endif %}</div></div>{% endif %}
   {% if not yt_channel or yt_channel.ended %}
   <p>{{ 'Google ended the connection to YouTube.' if yt_channel else 'YouTube is not connected yet.' }} <a class="link" href="{{ url_for('settings') }}">Connect it in Settings</a>.</p>
-  {% elif st or p.status != 'published' %}
-  <form method="post" action="{{ url_for('post_to_youtube', post_id=p.id) }}" data-confirm="{{ 'Post it once more?' if st == 'unsure' else 'Post this to YouTube now?' }}"
-        data-confirm-text="{{ 'If the first one did arrive, the channel gets the video twice. ' if st == 'unsure' }}It goes to {{ yt_channel.channel }} as a private video that only you can see. Only post videos you have the rights to." data-confirm-ok="Post now">
-    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  {% else %}
+  {% set who = {'public': 'a public video that everyone can see', 'unlisted': 'an unlisted video that only people with the link can see'}.get(shown.platforms.youtube.get('privacy'), 'a private video that only you can see') %}
+  {% macro send(when, label, title, text, cls) %}
+  <form method="post" action="{{ url_for('post_to_youtube', post_id=p.id) }}" data-confirm="{{ 'Send it once more?' if st == 'unsure' else title }}"
+        data-confirm-text="{{ 'If the first one did arrive, the channel gets the video twice. ' if st == 'unsure' }}{{ text }} Only post videos you have the rights to." data-confirm-ok="{{ label }}">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="when" value="{{ when }}">
     {% if st == 'unsure' %}<input type="hidden" name="again" value="1">{% endif %}
-    <button class="brand">{{ icon('upload') }}{{ 'Try again' if st == 'stopped' else 'Post again' if st == 'unsure' else 'Post to YouTube now' }}</button></form>
-  <p class="muted small">It goes to {{ yt_channel.channel }}, always as a private video for now.{% if p.publish_at %} It goes out when you press the button: the publish time is not used yet.{% endif %}</p>
+    <button class="{{ cls }}">{{ icon('calendar-clock' if when == 'schedule' else 'upload') }}{{ label }}</button></form>
+  {% endmacro %}
+  <div style="display:flex;flex-wrap:wrap;gap:.6rem">
+  {% if p.publish_at %}{{ send('schedule', 'Schedule on YouTube', 'Schedule this on YouTube?', 'It goes to ' ~ yt_channel.channel ~ ' now as a private video. On ' ~ to_oslo(p.publish_at) ~ ' (Oslo) YouTube makes it public for everyone.', 'brand') }}{% endif %}
+  {{ send('now', 'Post to YouTube now', 'Post this to YouTube now?', 'It goes to ' ~ yt_channel.channel ~ ' as ' ~ who ~ '.', 'outline' if p.publish_at else 'brand') }}
+  </div>
+  <p class="muted small">{% if p.publish_at %}<b>Schedule:</b> {{ yt_channel.channel }} gets it as a private video now, and YouTube makes it public on {{ to_oslo(p.publish_at) }} (Oslo).<br>{% endif %}<b>Post now:</b> {{ yt_channel.channel }} gets it as {{ who }}.{% if not p.publish_at %} To post it later, press Edit and set a publish time.{% endif %}</p>
   {% endif %}
   {% endif %}
 </section>
@@ -137,7 +149,7 @@
       <input type="hidden" name="csrf" value="{{ csrf_token() }}">
       <textarea name="body" rows="2" placeholder="Write a comment" required aria-label="Comment"></textarea>
       <div class="row">
-        {% if staff %}<label class="check"><input type="checkbox" name="internal"> Internal (hidden from artists)</label>{% else %}<span></span>{% endif %}
+        {% if staff and not profiles %}<label class="check"><input type="checkbox" name="internal"> Internal (hidden from artists)</label>{% else %}<span></span>{% endif %}
         <button class="outline sm">{{ icon('send') }}Comment</button>
       </div>
     </form>

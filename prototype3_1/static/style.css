@@ -184,7 +184,7 @@ label.check { display: inline-flex; align-items: center; gap: .5rem; font-weight
 .s-draft { background: var(--secondary); color: var(--muted-foreground); }
 .s-in_review { background: var(--info-soft); color: var(--info-ink); }
 .s-changes_requested { background: var(--orange-soft); color: var(--orange-ink); }
-.s-approved { background: var(--success-soft); color: var(--success-ink); }
+.s-scheduled, .s-approved { background: var(--success-soft); color: var(--success-ink); }
 .s-published { background: var(--violet-soft); color: var(--violet-ink); }
 .rights { display: inline-flex; align-items: center; gap: .3rem; height: 1.35rem; padding: 0 .55rem; border-radius: 99px;
           font-size: .72rem; font-weight: 550; white-space: nowrap; }

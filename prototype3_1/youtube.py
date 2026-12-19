@@ -24,6 +24,7 @@ PERMISSION_PAGE = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 CHANNEL_URL = "https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true"
+VIDEO_URL = "https://www.googleapis.com/youtube/v3/videos?part=status&id="
 # Upload videos, and see the channel's name and whether a post went out. Nothing more.
 SCOPES = ("https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly")
 TIMEOUT = 20
@@ -33,6 +34,10 @@ _lock = threading.Lock()
 
 class Problem(Exception):
     """Something to tell the person. The text is shown on the page."""
+
+
+class Away(Problem):
+    """Google can't be reached right now. Trying again later can help."""
 
 
 class Ended(Problem):
@@ -121,7 +126,7 @@ def _send(url, form=None, token=None):
         with e:
             status, body = e.code, e.read(1_000_000)
     except OSError:
-        raise Problem("Google could not be reached. Check the internet connection and try again.") from None
+        raise Away("Google could not be reached. Check the internet connection and try again.") from None
     try:
         answer = json.loads(body or b"{}")
     except ValueError:
@@ -223,12 +228,22 @@ def access_token(folder):
             if now_saved and now_saved["refresh_token"] == saved["refresh_token"]:
                 _save(folder, {**saved, "ended": True})
         raise Ended("Google ended the connection. Connect YouTube again.")
-    raise Problem("Google did not answer as expected. Try again in a few minutes.")
+    raise Away("Google did not answer as expected. Try again in a few minutes.")
 
 
 def check(folder):
     """Ask YouTube right now whether the connection works. Returns the channel's name."""
     return _channel(access_token(folder))[1]
+
+
+def video_status(folder, video_id):
+    """What YouTube says about a video of this channel, or None if it is not there any more."""
+    status, answer = _send(VIDEO_URL + urllib.parse.quote(video_id, safe=""), token=access_token(folder))
+    if status != 200:
+        current_app.logger.warning("YouTube did not give the video: %s %s", status, _reason(answer))
+        raise Away("YouTube did not answer as expected. Try again in a few minutes.")
+    items = answer.get("items") or []
+    return items[0].get("status") or {} if items else None
 
 
 def disconnect(folder):

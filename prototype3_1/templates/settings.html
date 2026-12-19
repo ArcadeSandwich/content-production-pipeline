@@ -48,6 +48,15 @@
     You can also remove this website's access <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener">at Google</a>.</p>
 </section>
 
+<section class="card" id="clock">
+  <div class="cardhead"><h2>{{ icon('clock') }}Clock</h2></div>
+  <p style="margin-top:0">Before a post is scheduled, the website checks the time with several clocks on the internet, so a wrong clock on its own computer does no harm.</p>
+  <form method="post" action="{{ url_for('check_clock') }}" class="formfoot">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <button class="outline">Check the clock</button>
+  </form>
+</section>
+
 <div class="grid">
   <section class="card">
     <div class="cardhead"><h2>{{ icon('user') }}Change password</h2></div>

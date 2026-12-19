@@ -130,3 +130,15 @@ REPORT sent to Main PC on 2026-12-09.
 - Tested with a pretend YouTube only. The first real upload is the Admin's to start.
 - The website on the main PC stops when the desktop app stops it. The Tailscale address then gives error 502, although Tailscale itself is fine.
 - The Admin said yes to starting the website on the main PC at login: the Windows task "Content pipeline website" runs `website/background.py`. The site no longer depends on the desktop app. It does not update by itself; stop and start the task after a change.
+
+## 2026-12-19: Prototype 3.2, posting on a schedule
+- The Admin's first real upload to YouTube worked (private, 324 MB in about 4 minutes).
+- 3.2 is the next version of 3.1, in the same folder, with the same profiles and the same web address (`/prototype3.1`, the one registered at Google). `/prototype3.2` leads there too. The last version of 3.1 is commit 0bc56f4.
+- Schedule on YouTube: the video goes up right away as private, with the time at which YouTube itself makes it public. It goes out even if the website is off or the 7-day Google connection has ended.
+- `prototype3_1/clock.py` asks four time servers (Google, Cloudflare, Windows, pool.ntp.org) and two websites for the time, and believes what most agree on. It decides when a schedule is set and again just before the video is complete, because YouTube publishes at once when the time is already past. Without online clocks nothing is scheduled. The main PC's clock was 4.6 seconds slow.
+- The website looks after posts by itself (`posting.keep_going`): it goes on with a cut-off upload after a restart, keeps trying a scheduled one when the connection was lost, and asks YouTube after the publish time whether the video is public. The result is in Notifications. "Post now" is never sent later by itself.
+- Changing or cancelling a scheduled video is done in YouTube Studio. Doing it here needs a wider Google permission.
+- Privacy now works for Post now (private, unlisted, public). YouTube's documentation says videos from unverified projects are no longer kept private.
+- New on a post: "Shows realistic things made or changed with AI", which YouTube wants to know.
+- Also: no more approval and artist wording for profiles, Remove from the library, empty files are refused, and the known error 500 pages are fixed.
+- Tested with a pretend YouTube. The first real scheduled post is the Admin's to start.

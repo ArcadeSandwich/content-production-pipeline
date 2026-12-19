@@ -11,9 +11,10 @@ PLATFORMS = {
     "youtube": {
         "label": "YouTube", "route": "api",
         "options": [
-            ("privacy", "Privacy", "select", ["private", "unlisted", "public"]),
+            ("privacy", "Privacy when you post now", "select", ["private", "unlisted", "public"]),
             ("category", "Category", "select", ["Gaming", "Entertainment", "Music", "People & Blogs"]),
             ("made_for_kids", "Made for kids", "check", None),
+            ("synthetic", "Shows realistic things made or changed with AI", "check", None),
             ("tags", "Tags (comma separated)", "text", None),
         ],
     },

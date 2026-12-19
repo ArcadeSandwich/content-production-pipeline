@@ -124,6 +124,7 @@ class Posting(unittest.TestCase):
         return (c or self.ada).get(f"/post/{post}/youtube/state").get_json()["status"]
 
     def test_posts_once_as_private(self):
+        self.send(self.ada, "/post/1/edit", **self.form(pf_youtube_privacy=""))
         page = self.ada.get("/post/1").text
         self.assertIn("Post to YouTube now", page)
         self.assertNotIn("simulated", page)
@@ -135,7 +136,7 @@ class Posting(unittest.TestCase):
         self.assertEqual(video["data"], CLIP)
         self.assertEqual(video["about"], {
             "snippet": {"title": "My clip", "description": "Hi", "tags": ["a", "b"], "categoryId": "10"},
-            "status": {"privacyStatus": "private", "selfDeclaredMadeForKids": False}})
+            "status": {"privacyStatus": "private", "selfDeclaredMadeForKids": False}})   # nothing is public by accident
         page = self.ada.get("/post/1").text
         self.assertIn("watch?v=video0", page)
         self.assertNotIn("Post to YouTube now", page)

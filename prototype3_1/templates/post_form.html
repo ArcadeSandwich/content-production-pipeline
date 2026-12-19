@@ -6,7 +6,7 @@
 <div class="pagehead">
   <div>
     <h1>{{ 'Edit post' if post else 'Post' }}{% if cur_client %} <span class="muted" style="font-weight:400">for {{ cur_client.name }}</span>{% endif %}</h1>
-    <p class="sub">{{ 'Change what the artist will see.' if post else 'Pick a video, write the caption, choose where it goes.' }}</p>
+    <p class="sub">{{ ('Change the text, the time or the settings.' if profiles else 'Change what the artist will see.') if post else 'Pick a video, write the caption, choose where it goes.' }}</p>
   </div>
 </div>
 {% if post and post.status in ('in_review', 'approved', 'changes_requested') %}
@@ -16,7 +16,7 @@
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
   <section class="card formsec">
     <h2>{{ icon('film') }}Video and text</h2>
-    <p class="sub">What the artist reviews and the audience sees.</p>
+    <p class="sub">{{ 'What people see on YouTube.' if profiles else 'What the artist reviews and the audience sees.' }}</p>
     <label>Video
       <select name="version_id" required>
         <option value="">Choose a video version…</option>
@@ -32,7 +32,7 @@
 
   <section class="card formsec">
     <h2>{{ icon('calendar-clock') }}When and where</h2>
-    <p class="sub">Times are Oslo time.</p>
+    <p class="sub">Times are Oslo time.{% if profiles %} Leave the time empty to post right away. With a time, you schedule the post on the next page, and YouTube makes it public then.{% endif %}</p>
     <div class="row">
       <label>Publish time <input type="datetime-local" name="publish_at" value="{{ publish_input }}"></label>
       <label>Campaign <select name="campaign_id">
@@ -44,7 +44,7 @@
 
   <section class="card formsec">
     <h2>{{ icon('send') }}Platforms</h2>
-    <p class="sub">{{ 'Only YouTube works so far, and videos always go up as private for now.' if profiles else 'Tick a platform to open its own settings. Posting is simulated in this prototype.' }}</p>
+    <p class="sub">{{ 'Only YouTube works so far. The others are not connected yet.' if profiles else 'Tick a platform to open its own settings. Posting is simulated in this prototype.' }}</p>
     <div class="pfboxes">
       {% for key, spec in PLATFORMS.items() %}
       {% set on = key in chosen %}

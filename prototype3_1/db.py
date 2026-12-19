@@ -155,9 +155,18 @@ CREATE TABLE IF NOT EXISTS youtube_posts (
     message TEXT NOT NULL DEFAULT '',
     user_id INTEGER NOT NULL REFERENCES users(id),
     created TEXT NOT NULL,
-    updated TEXT NOT NULL
+    updated TEXT NOT NULL,
+    publish_at TEXT,                            -- when YouTube makes it public, or NULL = posted right away
+    privacy TEXT,                               -- what YouTube says it is now
+    later INTEGER NOT NULL DEFAULT 0,           -- 1 = stopped, but the website tries again by itself
+    watch INTEGER NOT NULL DEFAULT 0,           -- 1 = waiting for YouTube to make it public
+    checked TEXT                                -- when we last asked YouTube about that
 );
 """
+
+# Columns that databases from before version 3.2 don't have yet.
+NEWER = {"youtube_posts": {"publish_at": "TEXT", "privacy": "TEXT", "later": "INTEGER NOT NULL DEFAULT 0",
+                           "watch": "INTEGER NOT NULL DEFAULT 0", "checked": "TEXT"}}
 
 
 def get_db():
@@ -181,5 +190,10 @@ def close_db(_exc=None):
 def init_db(path):
     con = sqlite3.connect(path)
     con.executescript(SCHEMA)
+    for table, columns in NEWER.items():
+        there = {row[1] for row in con.execute(f"PRAGMA table_info({table})")}
+        for name, kind in columns.items():
+            if name not in there:
+                con.execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
     con.commit()
     con.close()

@@ -25,7 +25,7 @@
 {% macro sidenav(phone=False) %}
   <a class="brand" href="{{ url_for('home') }}">
     <span class="logo">{{ icon('clapperboard') }}</span>
-    <span>Content pipeline<span class="ver">Prototype 3.1</span></span>
+    <span>Content pipeline<span class="ver">Prototype 3.2</span></span>
   </a>
   {% if staff %}
     <a href="{{ url_for('home') }}" class="navlink {{ 'on' if ep == 'home' }}">{{ icon('home') }}<span>Home</span></a>

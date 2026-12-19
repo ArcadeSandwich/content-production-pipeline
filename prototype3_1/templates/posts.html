@@ -20,7 +20,7 @@
   <form class="filters" method="get">
     {% if view == 'calendar' %}<input type="hidden" name="view" value="calendar"><input type="hidden" name="m" value="{{ args.get('m', '') }}">{% endif %}
     <select name="status" aria-label="Status"><option value="">Any status</option>
-      {% for k, label in STATUS_LABEL.items() %}<option value="{{ k }}" {{ 'selected' if args.get('status') == k }}>{{ label }}</option>{% endfor %}</select>
+      {% for k in statuses %}<option value="{{ k }}" {{ 'selected' if args.get('status') == k }}>{{ STATUS_LABEL[k] }}</option>{% endfor %}</select>
     <select name="platform" aria-label="Platform"><option value="">Any platform</option>
       {% for k, spec in PLATFORMS.items() %}<option value="{{ k }}" {{ 'selected' if args.get('platform') == k }}>{{ spec.label }}</option>{% endfor %}</select>
     {% if campaigns %}
@@ -61,7 +61,7 @@
     </div>
     {% endfor %}{% endfor %}
   </div>
-  <div class="legend">{% for k in STATUS_LABEL %}{{ status(k) }}{% endfor %}</div>
+  <div class="legend">{% for k in statuses %}{{ status(k) }}{% endfor %}</div>
 </section>
 {% if unscheduled %}
 <section class="card">
@@ -71,8 +71,8 @@
 {% endif %}
 {% else %}
 <section class="card">
-  <div class="cardhead"><h2>{{ icon('calendar-clock') }}Scheduled</h2>{% if scheduled %}<span class="badge">{{ scheduled|length }}</span>{% endif %}</div>
-  <div class="rows">{% for p in scheduled %}{{ row(p, loop.index) }}{% else %}{{ empty('calendar', 'Nothing scheduled.') }}{% endfor %}</div>
+  <div class="cardhead"><h2>{{ icon('calendar-clock') }}With a time</h2>{% if scheduled %}<span class="badge">{{ scheduled|length }}</span>{% endif %}</div>
+  <div class="rows">{% for p in scheduled %}{{ row(p, loop.index) }}{% else %}{{ empty('calendar', 'No post has a time yet.') }}{% endfor %}</div>
 </section>
 <section class="card">
   <div class="cardhead"><h2>{{ icon('clock') }}No time set yet</h2>{% if unscheduled %}<span class="badge">{{ unscheduled|length }}</span>{% endif %}</div>

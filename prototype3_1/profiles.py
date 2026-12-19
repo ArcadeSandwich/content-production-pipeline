@@ -101,6 +101,16 @@ def _folder(app, name):
     return Path(app.instance_path) / "profiles" / name
 
 
+def all_folders(app):
+    """Every profile's folder, for work that goes on when nobody is looking."""
+    con = _connect(app)
+    try:
+        folders = [_folder(app, row["folder"]) for row in con.execute("SELECT folder FROM profiles ORDER BY id")]
+    finally:
+        con.close()
+    return [f for f in folders if (f / "app.db").exists()]
+
+
 def _clean(name):
     return " ".join(unicodedata.normalize("NFKC", name).split())
 
