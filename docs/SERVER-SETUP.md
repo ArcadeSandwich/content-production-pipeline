@@ -67,6 +67,8 @@ Then: `sudo systemctl enable --now content-pipeline`. Read its messages with `jo
 
 **Windows:** make a Task Scheduler task that runs at startup, with `.venv\Scripts\python.exe` as the program, `-m website.autoupdate --port 8080` as the arguments, and the project folder as "Start in".
 
+To run it on a PC that should not update by itself, use `.venv\Scripts\pythonw.exe` with `-m website.background --port 8080` and the trigger "At log on". It has no window, starts the website again if it stops, and writes its messages to `.content-pipeline\website.log` in the home folder.
+
 ## Put an address on it
 The website only listens on the server itself (127.0.0.1), so something has to pass visitors on to it.
 - **Tailscale:** `tailscale serve --bg 8080`. First run `tailscale serve status`: if the server already shares something at that address, add `--https=8443` (or another free port) instead of replacing it.

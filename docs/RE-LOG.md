@@ -129,3 +129,4 @@ REPORT sent to Main PC on 2026-12-09.
 - With profiles, nobody has to approve a post, and "Rights not checked" no longer blocks posting. "Don't use" and the "not before" date still do.
 - Tested with a pretend YouTube only. The first real upload is the Admin's to start.
 - The website on the main PC stops when the desktop app stops it. The Tailscale address then gives error 502, although Tailscale itself is fine.
+- The Admin said yes to starting the website on the main PC at login: the Windows task "Content pipeline website" runs `website/background.py`. The site no longer depends on the desktop app. It does not update by itself; stop and start the task after a change.
