@@ -2,12 +2,12 @@
 
 The person signs in at Google, never here. Google hands back a token: the permission to use the
 channel. It is kept outside the project, in the private folder that also holds the website's Google
-key (google-client.json), one file per profile. Never log a token, put it on a page or commit it.
+key (google-client.json), one locked (encrypted) file per profile. Never log a token, put it on a
+page or commit it.
 """
 import base64
 import hashlib
 import json
-import os
 import secrets
 import threading
 import time
@@ -17,6 +17,8 @@ import urllib.request
 from pathlib import Path
 
 from flask import current_app
+
+from . import locked
 
 PERMISSION_PAGE = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
@@ -64,7 +66,11 @@ def _need_key():
     return key
 
 
-# ---------- one file per profile ----------
+# ---------- one locked file per profile ----------
+
+def _lock_key():
+    return Path(current_app.config["GOOGLE_DIR"]) / "saved-connections.key"
+
 
 def _file(folder):
     return Path(current_app.config["GOOGLE_DIR"]) / "youtube" / (Path(folder).name + ".json")
@@ -75,11 +81,11 @@ def connection(folder):
     if not current_app.config["GOOGLE_DIR"]:
         return None
     try:
-        return json.loads(_file(folder).read_text("utf-8"))
+        return json.loads(locked.unlock(_lock_key(), _file(folder).read_bytes()))
     except FileNotFoundError:
         return None
-    except (OSError, ValueError):
-        current_app.logger.error("A saved YouTube connection can't be read.")
+    except (OSError, ValueError, locked.KeyProblem) as e:
+        current_app.logger.error("A saved YouTube connection can't be opened: %s", e)
         return None
 
 
@@ -89,13 +95,16 @@ def for_page(folder):
     return {k: saved.get(k) for k in ("channel_id", "channel", "connected", "ended")} if saved else None
 
 
+def _cannot_lock(e):
+    current_app.logger.error("The key for saved connections (saved-connections.key) can't be used: %s", e)
+    return Problem("YouTube can't be connected now, because this website can't lock the permission safely.")
+
+
 def _save(folder, data):
-    path = _file(folder)
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    new = path.with_name(f"{path.name}.{secrets.token_hex(4)}.new")
-    with os.fdopen(os.open(new, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as f:
-        json.dump(data, f)
-    os.replace(new, path)   # never leaves half a file behind
+    try:
+        locked.write(_file(folder), locked.lock(_lock_key(), json.dumps(data).encode()))
+    except locked.KeyProblem as e:
+        raise _cannot_lock(e) from None
 
 
 # ---------- talking to Google ----------
@@ -157,6 +166,11 @@ def start(return_address):
         places = sorted({urllib.parse.urlsplit(a)._replace(path="", query="").geturl() for a in allowed})
         raise Problem("Google only knows this website under another address. Open it at "
                       + (" or ".join(places) or "the address given to Google") + " and connect there.")
+    try:   # before the person goes to Google, not after
+        with _lock:
+            locked.prepare(_lock_key())
+    except locked.KeyProblem as e:
+        raise _cannot_lock(e) from None
     state, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(64)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
     page = PERMISSION_PAGE + "?" + urllib.parse.urlencode({

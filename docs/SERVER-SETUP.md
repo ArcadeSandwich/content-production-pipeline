@@ -85,12 +85,13 @@ The YouTube connections are outside the project, in the folder `.content-pipelin
 Connecting YouTube only works after these steps. Until then the Settings page says the Google key is missing, and everything else works.
 1. The server's https address must be registered at Google. Tell the Admin the exact address: `https://YOUR-ADDRESS/prototype3.1/youtube/callback`. The Admin or the Content Engineer chat adds it to the key "Content pipeline website" in Google Cloud. The Admin then downloads the key file again, because it lists the registered addresses.
 2. The Admin puts that file on the server as `~/.content-pipeline/google-client.json`, in the home folder of the user that runs the website. It is a secret: never paste it in a chat, commit it or print it. On Linux: `chmod 700 ~/.content-pipeline` and `chmod 600 ~/.content-pipeline/google-client.json`.
-3. The same folder gets a `youtube` folder with one file per connected profile. Those files can be used to post to the channels, so keep them as private as passwords.
+3. The same folder gets a `youtube` folder with one file per connected profile. They are encrypted with the key in `saved-connections.key`, which the website makes by itself in `~/.content-pipeline`. Together, the key and those files can be used to post to the channels, so keep the whole folder as private as passwords, and never put both in the same backup.
+4. If that key is lost or stops working, people just connect YouTube again. Delete a broken `saved-connections.key` first. On Windows it only works for the Windows account that made it, so always run the website as the same account.
 
 ## Good to know
 - The login counts wrong passwords per visitor address, so the proxy must pass on `X-Forwarded-For`.
 - Do not edit the code on the server. Changed files block the updates. Ask the Content Engineer chat for changes.
-- If a new version does not load, the old one keeps running and the reason is in the log.
+- If a new version does not load, the old one keeps running and the reason is in the log. If the log says a library is missing (`ModuleNotFoundError`), run `.venv/bin/python -m pip install -r requirements.txt` and restart the service.
 - An update restarts the website, which takes a few seconds and breaks off any upload in progress.
 - A change to `website/autoupdate.py` itself only counts after you restart the service.
 - It runs on Flask's built-in test server. That is fine for a few people testing in private. It must be replaced before real clients use it.

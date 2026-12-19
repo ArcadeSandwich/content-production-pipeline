@@ -113,5 +113,10 @@ REPORT sent to Main PC on 2026-12-09.
 - 3.1 no longer reads uploads from people who are not logged in.
 - The old roles and demo data in 3.1 are still there, but the website does not use them.
 - Step 2 built: Connect YouTube on the new Settings page (`prototype3_1/youtube.py`), plus change password and log out other devices. The person signs in at Google; the website asks only to upload videos and to see the channel. No new libraries. Tested with a pretend Google; the first real connection is the Admin's test.
-- The Google key and the YouTube connections are in `.content-pipeline` in the home folder, outside the project. They are not encrypted yet; that needs the `cryptography` library, which the Admin has not been asked about yet.
+- The Google key and the YouTube connections are in `.content-pipeline` in the home folder, outside the project.
 - Google project "YouTube API Test": the app is in test mode with one test user, so a connection ends after 7 days. Publishing is blocked until Google's Branding page is complete.
+
+## 2026-12-19: Saved YouTube connections are encrypted
+- The Admin said yes to the `cryptography` library. `prototype3_1/locked.py` encrypts each saved connection; the key is made by itself on first use, in `.content-pipeline/saved-connections.key`.
+- On Windows the key is also locked to the Windows account that runs the website, so copied files do not open elsewhere. Programs running as that same account can still open them: the website has to, to post on a schedule.
+- On Linux the key is guarded only by file permissions. Whoever has both the key and the `youtube` folder can open the connections.

@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 
-from prototype3_1 import profiles, youtube
+from prototype3_1 import locked, profiles, youtube
 from prototype3_1.app import create_app
 
 HOME = "https://site.test"
@@ -85,7 +85,7 @@ class YouTube(unittest.TestCase):
         # Nobody else gets the channel, and the token is nowhere in the website's own data.
         self.assertNotIn("Music", self.get(bo, "/settings").text)
         self.assertIn("not connected yet", self.post(bo, "/youtube/check", follow=True).text)
-        for path in self.inst.rglob("*"):
+        for path in self.inst.parent.rglob("*"):   # the private folder too: what is saved there is locked
             if path.is_file():
                 self.assertNotIn(b"SECRET-TOKEN", path.read_bytes(), path)
         self.post(bo, "/youtube/disconnect")
@@ -127,6 +127,41 @@ class YouTube(unittest.TestCase):
         c, base = self.app.test_client(), "http://localhost"
         self.post(c, "/profile/new", base_url=base, name="Cy", password="correct horse", again="correct horse")
         return self.post(c, "/youtube/connect", base_url=base, follow=True).text
+
+    def test_the_lock(self):
+        ada, key = self.person("Ada"), self.private / "saved-connections.key"
+        self.connect(ada)
+        good = key.read_bytes()
+        self.app = create_app(self.inst, profiles=True, google_dir=self.private)   # the website starts again
+        self.post(ada, "/login", name="Ada", password="correct horse")
+        self.assertIn("works", self.post(ada, "/youtube/check", follow=True).text)
+        self.assertEqual(key.read_bytes(), good)
+        # Without the right key nothing opens, the page still loads, and the key is not replaced.
+        key.write_bytes(b"not a key")
+        self.assertNotIn("Music", self.get(ada, "/settings").text)
+        asked = len(self.google.calls)
+        self.assertIn("lock the permission safely", self.post(ada, "/youtube/connect", follow=True).text)
+        self.assertEqual((key.read_bytes(), len(self.google.calls)), (b"not a key", asked))
+        # A new key can't open the old file, but connecting again works.
+        key.unlink()
+        self.assertNotIn("Music", self.get(ada, "/settings").text)
+        self.connect(ada)
+        self.assertIn("works", self.post(ada, "/youtube/check", follow=True).text)
+
+    @unittest.skipUnless(locked.WINDOWS, "only on Windows")
+    def test_windows_key_is_not_in_the_open(self):
+        key = self.private / "saved-connections.key"
+        data = locked.lock(key, b"hello")
+        self.assertEqual(locked.unlock(key, data), b"hello")
+        with self.assertRaises(ValueError):
+            locked.Fernet(key.read_bytes())
+
+    def test_key_outside_windows(self):
+        key = self.private / "saved-connections.key"
+        with mock.patch.object(locked, "WINDOWS", False):
+            data = locked.lock(key, b"hello")
+            self.assertEqual(locked.unlock(key, data), b"hello")
+            locked.Fernet(key.read_bytes())
 
     def test_ended_connection(self):
         ada = self.person("Ada")
