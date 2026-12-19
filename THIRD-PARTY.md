@@ -15,7 +15,7 @@ Every library, model and outside program this project uses. None of these licenc
 | cryptography | 51.0.1 | Apache-2.0 or BSD-3-Clause | Encrypts the saved YouTube connections. Its ready-made package includes OpenSSL (Apache-2.0) |
 | cffi | 2.1.1 | MIT-0 | Comes with cryptography |
 | pycparser | 3.12 | BSD-3-Clause | Comes with cryptography |
-| FFmpeg / ffprobe | 9.0.2 (existing build on this PC) | LGPL/GPL | Separate program, called to read video size and shape. Not bundled or shipped with our code. |
+| FFmpeg / ffprobe | 9.0.2 (existing build on this PC) | LGPL/GPL | Separate program, called to read video size and shape, and to make a picture and a light copy of each video. Not bundled or shipped with our code. |
 
 Prototype 3.1 interface (files copied into `prototype3_1/static`, nothing installed):
 

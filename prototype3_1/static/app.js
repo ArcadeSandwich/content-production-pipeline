@@ -110,10 +110,33 @@
   })) : null;
   document.querySelectorAll('[data-count]').forEach(el => io ? io.observe(el) : tick(el));
 
-  // ----- library thumbnails: shimmer until the first frame is ready -----
-  document.querySelectorAll('.thumb video').forEach(v => {
-    const done = () => v.closest('.thumb').classList.add('loaded');
-    if (v.readyState >= 2) done(); else { v.addEventListener('loadeddata', done, { once: true }); v.addEventListener('error', done, { once: true }); }
+  // ----- videos: show the picture and the light copy as soon as the website has made them -----
+  document.querySelectorAll('[data-video], [data-picture]').forEach(el => {
+    const thumb = 'picture' in el.dataset, msg = el.parentNode.querySelector('.vmsg');
+    const say = text => { msg.textContent = text; msg.hidden = !text; };
+    const play = url => {
+      el.addEventListener('loadeddata', () => say(''), { once: true });
+      el.addEventListener('error', () => say("This browser can't show this video. The file itself is saved."), { once: true });
+      el.src = url;
+    };
+    const look = async () => {
+      let s;
+      try {
+        const r = await fetch(el.dataset.video || el.dataset.picture, { headers: { 'X-CSRF': '1' } });
+        if (!r.ok) { say('Could not load this video. Reload the page.'); return; }
+        s = await r.json();
+      } catch { say('No connection to the website. Trying again…'); setTimeout(look, 5000); return; }
+      if (thumb) {
+        if (s.picture) { el.onload = () => { el.hidden = false; say(''); }; el.src = s.picture; return; }
+        if (!s.working) { say('No preview'); return; }
+      } else {
+        if (s.picture && !el.poster) el.poster = s.picture;
+        if (s.video || !s.working) { play(s.video || s.original); return; }
+        say(`Uploaded. Preparing it for watching… ${s.percent}%`);
+      }
+      setTimeout(look, 1000);
+    };
+    look();
   });
 
   // ----- "Request changes" needs a reason before it can be sent -----

@@ -121,3 +121,5 @@ REPORT sent to Main PC on 2026-12-09.
 - On Windows the key is also locked to the Windows account that runs the website, so copied files do not open elsewhere. Programs running as that same account can still open them: the website has to, to post on a schedule.
 - On Linux the key is guarded only by file permissions. Whoever has both the key and the `youtube` folder can open the connections.
 - The Admin asked for their profile to be selectable for everyone while access is closed. Settings has a switch, "Log in without a password", off by default. It puts that profile on the login page as a button. Switch it off before anyone else gets access to the website.
+- The Admin connected YouTube on the main PC for the first time, and it works.
+- The first real clip (4K HEVC, 60 fps, 324 MB) uploaded fine but the browser could not show it, so the library kept "loading". `prototype3_1/previews.py` now makes a picture and a light copy (720p H.264) with FFmpeg in the background. The original is untouched and is what gets posted. Older videos get theirs the first time they are opened.

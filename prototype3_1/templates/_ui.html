@@ -3,6 +3,14 @@
 <svg class="icon {{ cls }}" aria-hidden="true"><use href="{{ url_for('static', filename='icons/icons.svg') }}#{{ name }}"></use></svg>
 {%- endmacro %}
 
+{# A video to watch. app.js fills in the light copy as soon as the website has made it. #}
+{% macro player(v, id='', controls=False) -%}
+<div class="stage" style="--r:{{ (v.width / v.height)|round(4) if v.width and v.height else (0.5625 if v.orientation == 'vertical' else 1.7778) }}">
+  <video {% if id %}id="{{ id }}"{% endif %} class="player" data-video="{{ url_for('media_state', version_id=v.id) }}" {{ 'controls' if controls }} preload="metadata" playsinline></video>
+  <span class="vmsg" role="status">Loading the video…</span>
+</div>
+{%- endmacro %}
+
 {% macro status(st) -%}
 <span class="status s-{{ st }}">{{ STATUS_LABEL[st] }}</span>
 {%- endmacro %}

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_ui.html" import icon, status, initials, empty with context %}
+{% from "_ui.html" import icon, status, initials, empty, player with context %}
 {% block title %}{{ shown.title }}{% endblock %}
 {% set can_decide = p.status == 'in_review' and review and g.user.role in ('artist', 'manager') %}
 {% block bodyclass %}{{ 'has-decidebar' if can_decide }}{% endblock %}
@@ -40,7 +40,7 @@
 <div class="postgrid" style="margin-top:1rem">
   <section class="card">
     {% if v %}
-    <video class="player {{ v.orientation }}" src="{{ url_for('media', version_id=v.id) }}" controls preload="metadata" playsinline></video>
+    {{ player(v, controls=True) }}
     <p style="margin:.75rem 0 0"><a class="btn outline sm" href="{{ url_for('save_to_phone', version_id=v.id) }}">{{ icon('download') }}Save to phone</a></p>
     {% else %}{{ empty('video', 'No video chosen yet.') }}{% endif %}
   </section>

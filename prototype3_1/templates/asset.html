@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_ui.html" import icon with context %}
+{% from "_ui.html" import icon, player with context %}
 {% block title %}{{ a.title }}{% endblock %}
 {% block body %}
 {% set vname = 'RAW' if shown.number == 0 else 'v' ~ shown.number %}
@@ -20,7 +20,7 @@
     <div id="editor" data-version="{{ shown.id }}" data-duration="{{ shown.duration or 0 }}"
          data-csrf="{{ csrf_token() }}" data-marks-url="{{ url_for('marks', version_id=shown.id) }}"
          data-mark-url="{{ url_for('update_mark', mark_id=0) }}">
-      <video id="vid" class="player {{ a.orientation }}" src="{{ url_for('media', version_id=shown.id) }}" preload="auto" playsinline></video>
+      {{ player(shown, id='vid') }}
       <div class="controls">
         <button id="play" type="button" class="icon-btn" title="Play / pause (space)" aria-label="Play or pause">▶</button>
         <span id="clock" class="clock">0:00.0 / 0:00.0</span>

@@ -24,6 +24,7 @@ from . import db as dbmod
 from . import profiles as prof
 from . import youtube
 from .db import get_db
+from . import previews
 from .media import probe, store_upload, stored_path
 from .platforms import PLATFORMS, read_platform_form
 
@@ -714,6 +715,7 @@ def register_routes(app):
         for f in files:
             sha, size, path = store_upload(f, media_dir())
             info = probe(path) or {}
+            previews.state(path)   # starts making the picture and the light copy
             if info:
                 orientation = "vertical" if info["height"] > info["width"] else "horizontal"
             else:
@@ -755,6 +757,7 @@ def register_routes(app):
                 if f and f.filename:
                     sha, size, path = store_upload(f, media_dir())
                     info = probe(path) or {}
+                    previews.state(path)
                     n = db.execute("SELECT MAX(number) FROM versions WHERE asset_id = ?",
                                    (asset_id,)).fetchone()[0] + 1
                     db.execute(
@@ -841,9 +844,8 @@ def register_routes(app):
         db.commit()
         return {"marks": marks_for(m["version_id"])}
 
-    @app.route("/media/<int:version_id>")
-    @login_required()
-    def media(version_id):
+    def video_file(version_id):
+        """(version, path of the original), or 404 if this person may not see it."""
         v = version_row(version_id)
         if v is None:
             abort(404)
@@ -856,9 +858,36 @@ def register_routes(app):
                 (version_id, v["client_id"], *ARTIST_VISIBLE)).fetchone()
             if not shared:
                 abort(404)
-        path = stored_path(media_dir(), v["sha256"], v["filename"])
+        return v, stored_path(media_dir(), v["sha256"], v["filename"])
+
+    @app.route("/media/<int:version_id>")
+    @login_required()
+    def media(version_id):
+        v, path = video_file(version_id)
         return send_file(path, as_attachment=request.args.get("download") == "1",
                          download_name=v["filename"], conditional=True)
+
+    @app.route("/media/<int:version_id>/state")
+    @login_required()
+    def media_state(version_id):
+        """Is there a picture and a light copy to watch yet? Asking starts the work."""
+        s = previews.state(video_file(version_id)[1])
+        return {"working": s["working"], "percent": s["percent"],
+                "picture": url_for("media_picture", version_id=version_id) if s["picture"] else None,
+                "video": url_for("media_copy", version_id=version_id) if s["copy"] else None,
+                "original": url_for("media", version_id=version_id)}
+
+    @app.route("/media/<int:version_id>/picture")
+    @login_required()
+    def media_picture(version_id):
+        path = previews.picture(video_file(version_id)[1])
+        return send_file(path, conditional=True) if path.exists() else abort(404)
+
+    @app.route("/media/<int:version_id>/copy")
+    @login_required()
+    def media_copy(version_id):
+        path = previews.copy(video_file(version_id)[1])
+        return send_file(path, conditional=True) if path.exists() else abort(404)
 
     @app.route("/save/<int:version_id>")
     @login_required()

@@ -33,8 +33,9 @@
 <div class="thumbs {{ tab }}">
   {% for a in assets %}
   <a class="thumb {{ 'inprod' if a.n_versions > 1 }} {{ tab }} rise" style="--i:{{ loop.index0 % 12 }}" href="{{ url_for('asset', asset_id=a.id) }}">
-    <span class="frame shimmer">
-      <video src="{{ url_for('media', version_id=a.latest_id) }}#t=1" preload="metadata" muted playsinline></video>
+    <span class="frame">
+      <img data-picture="{{ url_for('media_state', version_id=a.latest_id) }}" alt="" hidden>
+      <span class="vmsg">Preparing…</span>
       <span class="badge">{{ 'RAW' if a.latest_no == 0 else 'v' ~ a.latest_no }}</span>
     </span>
     <span class="t">{{ a.title }}</span>

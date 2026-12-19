@@ -297,8 +297,11 @@ dialog.drawer[open] { display: flex; flex-direction: column; gap: .25rem; animat
 .thumb:hover { background: var(--muted); }
 .thumb .frame { position: relative; border-radius: var(--radius-lg); overflow: hidden; aspect-ratio: 16 / 9; }
 .thumb.vertical .frame { aspect-ratio: 9 / 16; }
-.thumb video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 300ms; }
-.thumb.loaded video { opacity: 1; }
+.thumb .frame { background: var(--muted); }
+.thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.vmsg { position: absolute; inset: 0; display: grid; place-items: center; padding: 1rem; text-align: center; font-size: .8125rem;
+        color: var(--muted-foreground); pointer-events: none; }
+.vmsg[hidden] { display: none; }
 .thumb .frame .badge { position: absolute; left: .5rem; top: .5rem; background: oklch(0 0 0 / 60%); color: #fff; backdrop-filter: blur(4px); }
 .thumb.inprod .frame { box-shadow: 0 0 0 2px var(--success) inset; }
 .thumb.inprod .frame::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: 0 0 0 2px var(--success) inset; pointer-events: none; }
@@ -309,14 +312,11 @@ dialog.drawer[open] { display: flex; flex-direction: column; gap: .25rem; animat
             align-items: center; justify-content: center; gap: .75rem; pointer-events: none; }
 .dropzone.on { display: flex; }
 
-/* skeleton shimmer (idea from Magic UI's shiny text; plain CSS) */
-.shimmer { background: linear-gradient(100deg, var(--muted) 30%, color-mix(in oklch, var(--muted) 40%, var(--background)) 50%, var(--muted) 70%);
-           background-size: 300% 100%; animation: shimmer 1.4s linear infinite; }
-@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
-
 /* ---------- video page and revision marks ---------- */
-.player { display: block; width: 100%; max-height: 70vh; background: #000; border-radius: var(--radius-lg); }
-.player.vertical { max-height: 62vh; margin: 0 auto; width: auto; max-width: 100%; }
+/* The space is reserved from the video's own shape, so nothing jumps when it loads. */
+.stage { position: relative; width: min(100%, calc(65vh * var(--r))); aspect-ratio: var(--r); margin: 0 auto; }
+.stage .vmsg { color: #fff; text-shadow: 0 1px 4px #000; }
+.player { display: block; width: 100%; height: 100%; object-fit: contain; background: #000; border-radius: var(--radius-lg); }
 #vid { cursor: pointer; }
 .controls { display: flex; align-items: center; gap: .5rem; margin-top: .75rem; }
 .controls button { height: 2.25rem; }
@@ -470,7 +470,7 @@ input.copy { font: 400 .75rem var(--font-mono); height: 2rem; }
   .cal .cell.today .dfull { color: var(--brand); }
   .thumbs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
   .thumbs.vertical { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .player.vertical { max-height: 52vh; }
+  .stage { width: min(100%, calc(55vh * var(--r))); }
   .pfboxes { grid-template-columns: minmax(0, 1fr); }
   .toasts { top: auto; bottom: calc(var(--tabbar-h) + .75rem + env(safe-area-inset-bottom)); right: .75rem; left: .75rem; width: auto; }
   .controls { flex-wrap: wrap; }

@@ -23,7 +23,7 @@ For the chat that looks after the server. The Admin is not a programmer, so plea
 ## Before you start
 - Check what else runs on the server. Use a separate folder and a free port, and leave everything else alone.
 - Ask the Admin before you install anything.
-- You need Git, Python 3.12 or newer, and FFmpeg (the `ffmpeg` and `ffprobe` programs). Without FFmpeg the app cannot tell vertical videos from horizontal ones.
+- You need Git, Python 3.12 or newer, and FFmpeg (the `ffmpeg` and `ffprobe` programs). Without FFmpeg the app cannot tell vertical videos from horizontal ones. It also makes a small copy of each video for watching; without it, many phone videos do not show in the browser.
 - If FFmpeg is not on the PATH, set both `FFMPEG_DIR` (its folder) and `FFPROBE` (the full path to ffprobe).
 
 ## Set it up
