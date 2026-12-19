@@ -53,11 +53,12 @@
     </section>
     <section class="card">
       <div class="cardhead"><h2>{{ icon('upload') }}Add an edited version</h2></div>
-      <form method="post" enctype="multipart/form-data">
+      <form method="post" enctype="multipart/form-data" data-pieces="{{ url_for('upload_piece') }}" data-msg="upmsg">
         <input type="hidden" name="csrf" value="{{ csrf_token() }}">
         <input type="hidden" name="action" value="version">
         <label>Video file <span class="hint">becomes v{{ versions[-1].number + 1 }}</span><input type="file" name="file" accept="video/*" required></label>
         <label>What changed <input name="note" placeholder="Tighter cut, captions added"></label>
+        <p id="upmsg" class="muted small" role="status"></p>
         <div class="formfoot"><button>{{ icon('upload') }}Add version</button></div>
       </form>
     </section>

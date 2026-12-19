@@ -24,7 +24,7 @@ from . import db as dbmod
 from . import profiles as prof
 from . import youtube
 from .db import get_db
-from . import previews
+from . import pieces, previews
 from .media import probe, store_upload, stored_path
 from .platforms import PLATFORMS, read_platform_form
 
@@ -700,22 +700,56 @@ def register_routes(app):
         return render_template("library.html", assets=in_prod + untouched,
                                client_id=client_id, tab=tab, q=q)
 
+    def pieces_dir():
+        return Path(media_dir()).parent / "uploads"
+
+    @app.route("/upload/piece", methods=["POST"])
+    @login_required(roles=STAFF)
+    def upload_piece():
+        """One piece of a big file; see pieces.py. Answers how much has arrived, so the page can go on from there."""
+        if (request.content_length or 0) > pieces.MAX_PIECE:
+            abort(413)
+        data = request.stream.read(pieces.MAX_PIECE)
+        if len(data) != request.content_length:
+            abort(400)   # the connection broke; the page sends this piece again
+        result = pieces.add(pieces_dir(), request.args.get("id"), request.args.get("at", type=int), data,
+                            app.config["MAX_CONTENT_LENGTH"])
+        if result is None:
+            abort(400)
+        return {"have": result[1]}, 200 if result[0] else 409
+
+    def uploaded_files():
+        """The files in this form, whether they came along with it or in pieces before it."""
+        whole = [f for f in request.files.getlist("file") if f and f.filename]
+        sent, broken = pieces.collect(pieces_dir(), request.form.getlist("piece"))
+        if broken:
+            flash(f"{', '.join(broken)} did not arrive completely. Upload it again.")
+        return whole + sent, bool(broken)
+
+    def keep(f):
+        """Store an uploaded file for good. Returns (sha256, size, path)."""
+        stored = store_upload(f, media_dir())
+        if isinstance(f, pieces.Upload):
+            f.done()
+        previews.state(stored[2])   # starts making the picture and the light copy
+        return stored
+
     @app.route("/library/upload", methods=["POST"])
     @login_required(roles=STAFF)
     def upload_asset():
         db = get_db()
-        files = [f for f in request.files.getlist("file") if f and f.filename]
+        files, broken = uploaded_files()
         client_id = request.form.get("client_id", type=int)
         fallback = request.form.get("fallback", "horizontal")
         if not files or not client_id:
-            flash("Choose a video file.")
+            if not broken:
+                flash("Choose a video file.")
             return redirect(url_for("library"))
         landed = {"horizontal": 0, "vertical": 0}
         unknown = []
         for f in files:
-            sha, size, path = store_upload(f, media_dir())
+            sha, size, path = keep(f)
             info = probe(path) or {}
-            previews.state(path)   # starts making the picture and the light copy
             if info:
                 orientation = "vertical" if info["height"] > info["width"] else "horizontal"
             else:
@@ -753,11 +787,9 @@ def register_routes(app):
         if request.method == "POST":
             action = request.form.get("action")
             if action == "version":
-                f = request.files.get("file")
-                if f and f.filename:
-                    sha, size, path = store_upload(f, media_dir())
+                for f in uploaded_files()[0][:1]:
+                    sha, size, path = keep(f)
                     info = probe(path) or {}
-                    previews.state(path)
                     n = db.execute("SELECT MAX(number) FROM versions WHERE asset_id = ?",
                                    (asset_id,)).fetchone()[0] + 1
                     db.execute(

@@ -139,6 +139,61 @@
     look();
   });
 
+  // ----- uploads: files go in small pieces (see pieces.py), then the form itself is sent -----
+  const PIECE = 8 * 1024 * 1024;
+  document.querySelectorAll('form[data-pieces]').forEach(form => {
+    const input = form.querySelector('input[type=file]'), msg = document.getElementById(form.dataset.msg);
+    let busy = false;
+    addEventListener('beforeunload', e => { if (busy) e.preventDefault(); });
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    const send = async (file, id, report) => {
+      let at = 0, tries = 0;
+      while (at < file.size) {
+        let problem = 'The connection to the website was lost.';
+        try {
+          const r = await fetch(`${form.dataset.pieces}?id=${id}&at=${at}`, {
+            method: 'POST', body: file.slice(at, at + PIECE),
+            headers: { 'X-CSRF': form.elements.csrf.value, 'Content-Type': 'application/octet-stream' } });
+          if (r.status === 401) throw Object.assign(new Error('You are logged out. Log in and upload again.'), { stop: true });
+          if (r.ok || r.status === 409) {   // 409: the website has more or less than we thought
+            const have = (await r.json()).have;
+            if (have > at) tries = 0;
+            if (r.ok || have !== at) { at = have; report(at); if (r.ok) continue; }
+          }
+          problem = `The website answered with error ${r.status}.`;
+        } catch (e) { if (e.stop) throw e; }
+        if (++tries > 6) throw new Error(`${problem} Try again.`);
+        msg.textContent = `${problem} Trying again…`;
+        await wait(1000 * 2 ** (tries - 1));
+      }
+    };
+    form.addEventListener('submit', async e => {
+      const files = [...input.files];
+      if (!files.length) return;
+      e.preventDefault();
+      if (busy) return;
+      busy = true;
+      const total = files.reduce((n, f) => n + f.size, 0) || 1;
+      let before = 0;
+      const label = files.length > 1 ? `${files.length} videos` : files[0].name;
+      const report = at => { msg.textContent = `Uploading ${label}… ${Math.floor((before + at) / total * 100)}%. Keep this page open.`; };
+      const sent = [];
+      try {
+        for (const f of files) {
+          report(0);
+          const id = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
+          await send(f, id, report);
+          before += f.size;
+          sent.push({ id, name: f.name, size: f.size });
+        }
+      } catch (problem) { busy = false; input.value = ''; msg.textContent = `Not uploaded. ${problem.message}`; return; }
+      sent.forEach(s => { const h = document.createElement('input'); h.type = 'hidden'; h.name = 'piece'; h.value = JSON.stringify(s); form.appendChild(h); });
+      input.disabled = true; busy = false;
+      msg.textContent = 'Uploaded. Saving…';
+      form.submit();
+    });
+  });
+
   // ----- "Request changes" needs a reason before it can be sent -----
   document.querySelectorAll('textarea[data-required-msg]').forEach(ta => {
     const form = ta.form;

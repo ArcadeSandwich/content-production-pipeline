@@ -70,7 +70,7 @@ Then: `sudo systemctl enable --now content-pipeline`. Read its messages with `jo
 ## Put an address on it
 The website only listens on the server itself (127.0.0.1), so something has to pass visitors on to it.
 - **Tailscale:** `tailscale serve --bg 8080`. First run `tailscale serve status`: if the server already shares something at that address, add `--https=8443` (or another free port) instead of replacing it.
-- **Caddy or nginx:** pass the whole site to `127.0.0.1:8080`, at the front of its own address, not under a subfolder. Pass on the `X-Forwarded-Proto` and `X-Forwarded-Host` headers, so invite links get the right address. Allow large uploads (nginx: `client_max_body_size 8g;` and `proxy_request_buffering off;`).
+- **Caddy or nginx:** pass the whole site to `127.0.0.1:8080`, at the front of its own address, not under a subfolder. Pass on the `X-Forwarded-Proto` and `X-Forwarded-Host` headers, so invite links get the right address. The page sends videos in pieces of 8 MB, so requests of up to 10 MB must be allowed (nginx: `client_max_body_size 10m;`). Cloudflare's normal limit is enough.
 
 ## The data
 Uploads, databases and secret keys stay on the server in the folders below. Git ignores them, and updates do not touch them. Never commit them, and back them up if the test data matters.
