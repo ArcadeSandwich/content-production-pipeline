@@ -48,6 +48,7 @@ YouTube is the only real platform. It reuses the look of 3.2; a redesign is not 
 - **D3.** Saved connections are encrypted on the disk.
 - **D4.** Posting as private, unlisted and public works as chosen. The choice is shown before posting.
 - **D5.** Scheduling works as in 3.2: the video goes up as private, and YouTube makes it public at the chosen time. The time is checked against several online clocks. Without them, or with less than 10 minutes left, nothing is scheduled.
+  4.0 does not check afterwards whether the video went public. Once the time has passed, the post says that it was set to go public then, does not claim that it did, and links to the video on YouTube.
 - **D6.** Before a schedule is confirmed, the page says that the video becomes public at that time, and that the computer may be off once the upload is finished.
 
 ### E. Privacy and safety
@@ -76,6 +77,7 @@ Leave out: `profiles.py`, login and invite pages, clients, roles, reviews, appro
 
 ## Later rounds
 - **Round 2, prototype 4.1:** Bluesky as the second platform, and scheduling for platforms that need the computer on, with missed times reported.
+  Also the check with YouTube, after the chosen time, whether a scheduled video went public (3.2 has it).
 - **Round 3, prototype 4.2:** one Windows download without Python, tested on a clean PC, with all licences included.
 - **On the Admin's word:** Instagram, Facebook, Threads, TikTok, LinkedIn, Pinterest.
 
