@@ -27,7 +27,7 @@ def platform(id, label, options=(), can_schedule=False, pretend=True, behaviour=
 
 
 def result(id, label, state, **more):
-    return {"id": id, "label": label, "pretend": True, "state": state, "percent": 0, "message": "", "link": "", "when": None,
+    return {"id": id, "label": label, "pretend": True, "state": state, "percent": 0, "message": "", "link": "", "when": None, "attempt": 4,
             "can_retry": state == "stopped", "can_send_anyway": state == "unsure", **more}
 
 
@@ -100,7 +100,7 @@ class Pages(unittest.TestCase):
         self.core.now["clip"], self.core.now["platforms"] = CLIP, {"one": {}}
         self.core.platforms.append(platform("real", "Third place", pretend=False, connection={"connected": True, "name": "My channel", "message": "Since Monday"}))
         self.core.posts = [a_post(*(result(s, s, s, pretend=False, link="https://example.org/1") for s in ("sending", "done", "scheduled", "stopped", "unsure")))]
-        return {a: self.page(a) for a in ("/", "/post/3", "/history", "/settings", "/deleted?real=1")}
+        return {a: self.page(a) for a in ("/", "/post/3", "/history", "/settings", "/deleted?real=1", "/deleted?left=the+history")}
 
     # ----- every page -----
     def test_pretend_mode_is_labelled_on_every_page(self):
@@ -230,6 +230,8 @@ class Pages(unittest.TestCase):
         self.assertIn("does not send it again by itself", c)
         self.assertIn('data-confirm="Send it once more to C?"', c)
         self.assertNotIn('name="sure"', c)   # only a yes adds it
+        for row in (b, c):
+            self.assertEqual(row.count('<input type="hidden" name="attempt" value="4">'), 1)
         self.assertIn('href="https://example.org/d" target="_blank" rel="noopener noreferrer"', d)
         self.assertIn("E makes it public at <strong>18:00 on Tuesday 24 December 2999</strong>", e)
         for row in (a, d, e):
@@ -292,6 +294,25 @@ class Pages(unittest.TestCase):
     def test_after_deleting_everything(self):
         self.assertNotIn(pages.END_ACCESS[1], self.page("/deleted"))
         self.assertIn(f'href="{pages.END_ACCESS[1]}" target="_blank" rel="noopener noreferrer"', self.page("/deleted?real=1"))
+
+    def test_what_could_not_be_deleted_is_said_with_a_way_to_try_again(self):
+        text = self.page("/deleted?left=the+history,+the+video+copies,+the+Example+key+file")
+        self.assertIn("Not everything is deleted", text)
+        self.assertNotIn("Everything is deleted", text)
+        self.assertIn("Still on this computer: the history, the video copies, the Example key file.", text)
+        form = re.search(r'<form method="post" action="/delete-everything".*?</form>', text, flags=re.S).group()
+        self.assertIn("Try again", form)
+        self.assertIn("data-confirm=", form)   # a link from anywhere can lead here, so it asks
+        self.assertNotIn('name="sure"', form)
+        self.assertNotIn("delete-everything", self.page("/deleted"))
+        self.assertIn(pages.END_ACCESS[1], self.page("/deleted?real=1&left=the+history"))
+        self.assertNotIn(pages.END_ACCESS[1], self.page("/deleted?real=1&left=the+saved+connection"))   # it is not gone yet
+
+    def test_a_link_can_not_put_its_own_words_on_the_page(self):
+        text = self.page("/deleted?left=the+history,+Call+0800+123+now")
+        self.assertIn("Still on this computer: the history.", text)
+        self.assertNotIn("0800", text)
+        self.assertIn("Still on this computer: some files.", self.page("/deleted?left=Call+0800"))
 
 
 class WithTheRealCore(unittest.TestCase):

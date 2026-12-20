@@ -28,13 +28,15 @@
       {% set address = p.link if not p.pretend and (p.link or '').startswith('https://') else '' %}
       {% if address or p.can_retry or p.can_send_anyway %}
       <div class="actions">
+        {# An old page sends an old number, and then nothing is sent. #}
+        {% set attempt %}<input type="hidden" name="attempt" value="{{ p.attempt }}">{% endset %}
         {% if address %}<a class="btn outline sm" id="open-{{ p.id }}" href="{{ address }}" target="_blank" rel="noopener noreferrer">{{ icon('external') }}Open the post<span class="sr-only"> on {{ p.label }}</span></a>{% endif %}
         {% if p.can_retry %}
-        <form method="post" action="/post/{{ post.id }}/{{ p.id }}/again">{{ form_field() }}<button class="sm" id="again-{{ p.id }}">{{ icon('refresh') }}Try again<span class="sr-only"> on {{ p.label }}</span></button></form>
+        <form method="post" action="/post/{{ post.id }}/{{ p.id }}/again">{{ form_field() }}{{ attempt }}<button class="sm" id="again-{{ p.id }}">{{ icon('refresh') }}Try again<span class="sr-only"> on {{ p.label }}</span></button></form>
         {% elif p.can_send_anyway %}
         <form method="post" action="/post/{{ post.id }}/{{ p.id }}/again" data-confirm="Send it once more to {{ p.label }}?"
               data-confirm-text="If the first one did arrive, it will be there twice." data-confirm-ok="Send it once more">
-          {{ form_field() }}<button class="sm outline" id="again-{{ p.id }}">{{ icon('refresh') }}Send it anyway<span class="sr-only"> to {{ p.label }}</span></button></form>
+          {{ form_field() }}{{ attempt }}<button class="sm outline" id="again-{{ p.id }}">{{ icon('refresh') }}Send it anyway<span class="sr-only"> to {{ p.label }}</span></button></form>
         {% endif %}
       </div>
       {% endif %}
