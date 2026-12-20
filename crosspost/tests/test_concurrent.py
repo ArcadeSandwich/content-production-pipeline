@@ -1,5 +1,6 @@
 """X5.3 and X5.2: several requests at once, and deleting that excludes everything that writes."""
 import json
+from pathlib import Path
 import socket
 import sqlite3
 import threading
@@ -224,3 +225,24 @@ class AfterAnIncompleteDelete(Base):
             self.ready()                                                    # and it can be used again
             self.assertEqual(self.engine.post_draft(), 1)
             self.settle()
+
+
+class AnEmptyDatabaseMadeByATab(Base):
+    def test_a_tab_asking_during_the_delete_cannot_lock_the_program(self):   # X8.1
+        import shutil
+        self.ready()
+        real_rmtree = shutil.rmtree
+        def rmtree_then_a_tab_asks(path, *a, **k):
+            real_rmtree(path, *a, **k)
+            if Path(path).name == "pretend":                                 # an open tab asks for data right now:
+                Path(path).mkdir(exist_ok=True)                              # SQLite makes an empty file
+                (Path(path) / "app.db").write_bytes(b"")
+        with mock.patch("shutil.rmtree", rmtree_then_a_tab_asks):
+            self.post("/delete-everything", {"sure": "1"})
+        for url in ("/", "/history", "/settings", "/post/1/state"):
+            self.assertIn(self.get(url).status_code, (200, 404), url)
+        self.assertEqual(self.engine.history(), [])
+        self.ready()
+        self.assertEqual(self.engine.post_draft(), 1)
+        self.post("/delete-everything", {"sure": "1"})                       # and a second delete works
+        self.assertEqual(self.get("/").status_code, 200)

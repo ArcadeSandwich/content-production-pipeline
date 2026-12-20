@@ -516,8 +516,7 @@ class Engine:
                         break
                     time.sleep(0.2)
                 left = self._left(root)
-                if not (root / self.mode / "app.db").exists():
-                    self.store = Store(root / self.mode)   # an empty start for the next post
+                self.store = Store(root / self.mode)   # always: an empty start for the next post, whatever a tab made
                 if alive:
                     left.append("an upload that is still stopping")
                 return left, maybe
