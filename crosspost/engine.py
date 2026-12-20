@@ -264,20 +264,24 @@ class Engine:
                 except Lost:
                     lost = 1 if job.moved else lost + 1
                     if lost > TRIES:
-                        self.store.update_send(post_id, platform_id, state="stopped",
-                                               message="The connection was lost. Try again: it goes on where it stopped.")
+                        if self._reached_the_end(post_id, platform_id):
+                            self._unsure(post_id, platform_id)
+                        else:
+                            self.store.update_send(post_id, platform_id, state="stopped",
+                                                   message="The connection was lost. Try again: it goes on where it stopped.")
                         return
                     self.store.update_send(post_id, platform_id, message="The connection was lost. Trying again.")
                     if self.stopping.wait(self.retry_delay * 2 ** min(lost - 1, 6)):
                         return
                     continue
                 except Unsure:
-                    self.store.update_send(post_id, platform_id, state="unsure", message=(
-                        "The answer was lost at the very end, so the video may be posted already. "
-                        "Look at the platform before you send it again."))
+                    self._unsure(post_id, platform_id)
                     return
                 except Problem as problem:
-                    self.store.update_send(post_id, platform_id, state="stopped", message=str(problem))
+                    if self._reached_the_end(post_id, platform_id):   # a video may exist: never "stopped"
+                        self._unsure(post_id, platform_id)
+                    else:
+                        self.store.update_send(post_id, platform_id, state="stopped", message=str(problem))
                     return
                 except Cancelled:
                     return
@@ -293,6 +297,16 @@ class Engine:
             with self._lock:
                 self._running.pop((post_id, platform_id), None)
 
+    def _reached_the_end(self, post_id, platform_id):
+        """The last piece was sent (the platform says so in extra): a video may exist already."""
+        row = self.store.send(post_id, platform_id)
+        return bool(row and json.loads(row["extra"] or "{}").get("finishing"))
+
+    def _unsure(self, post_id, platform_id):
+        self.store.update_send(post_id, platform_id, state="unsure", message=(
+            "The answer was lost at the very end, so the video may be posted already. "
+            "Look at the platform before you send it again."))
+
     def resume(self):
         """After a restart: only uploads that were on their way go on."""
         for r in self.store.query("SELECT post_id, platform FROM sends WHERE state = 'sending'"):
@@ -302,7 +316,7 @@ class Engine:
         """Try again. Stopped: always. Unsure: only with sure. Only one caller wins. Returns whether it started."""
         if sure:
             n = self.store.execute(
-                "UPDATE sends SET state = 'sending', message = '', percent = 0, sent = 0, address = NULL, updated = ? "
+                "UPDATE sends SET state = 'sending', message = '', percent = 0, sent = 0, address = NULL, extra = '{}', updated = ? "
                 "WHERE post_id = ? AND platform = ? AND state = 'unsure'", (now(), post_id, platform_id))
         else:
             n = 0

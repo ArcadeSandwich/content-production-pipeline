@@ -400,3 +400,42 @@ class Uploading(RealBase):
         self.settle()
         self.assertEqual(self.states(post_id), {"youtube": "done"})
         self.assertEqual(len(self.google.videos), 1)
+
+
+class TheEndWasReached(RealBase):
+    """X5 point 7: after the last piece, nothing may end as "stopped" or forget the address."""
+    def last_piece(self):
+        return 2 + len(self.original.read_bytes()) // 20000   # token, start, then the pieces
+
+    def check(self, post_id):
+        self.settle()
+        row = self.engine.store.send(post_id, "youtube")
+        self.assertEqual(row["state"], "unsure")
+        self.assertTrue(row["address"])                                     # not forgotten
+        self.assertEqual(len(self.google.videos), 1)
+        self.assertFalse(self.engine.again(post_id, "youtube"))             # no plain "Try again"
+        self.assertEqual(len(self.google.videos), 1)
+
+    def test_answer_lost_then_daily_limit_is_unsure(self):
+        self.google.trouble[self.last_piece()] = "lost after"
+        for i in (1, 2):   # a new token is asked for first; the question about the upload comes after
+            self.google.trouble[self.last_piece() + i] = (403, {"error": {"errors": [{"reason": "quotaExceeded"}]}})
+        self.check(self.post_now())
+
+    def test_answer_lost_then_any_refusal_is_unsure(self):
+        self.google.trouble[self.last_piece()] = "lost after"
+        for i in (1, 2):
+            self.google.trouble[self.last_piece() + i] = (400, {})
+        self.check(self.post_now())
+
+    def test_lasting_silence_after_the_last_piece_is_unsure(self):
+        self.google.trouble[self.last_piece()] = "lost after"
+        for i in range(1, 30):
+            self.google.trouble[self.last_piece() + i] = "lost before"
+        self.check(self.post_now())
+
+    def test_before_the_end_a_refusal_is_still_stopped(self):
+        self.google.trouble[3] = (403, {"error": {"errors": [{"reason": "quotaExceeded"}]}})
+        post_id = self.post_now()
+        self.settle()
+        self.assertEqual(self.states(post_id), {"youtube": "stopped"})

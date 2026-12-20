@@ -411,5 +411,6 @@ class YouTube(Platform):
                 elif status in (408, 429) or status >= 500:
                     raise Lost(str(status))
                 else:
-                    job.save(address=None, sent=0, extra={})
+                    if not finishing:   # once the end was reached the address is kept: a video may exist
+                        job.save(address=None, sent=0, extra={})
                     raise self._refused(status, answer)
