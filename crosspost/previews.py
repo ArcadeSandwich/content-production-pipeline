@@ -19,6 +19,8 @@ FORMATS = "mov,mp4,matroska,webm,avi,mpegts,mpeg,flv,asf,ogg"
 SHORT_SIDE = 720
 
 _lock = threading.Lock()
+_procs = set()       # FFmpeg processes that are running now
+_halted = False      # deleting everything: nothing new starts
 _jobs = {}   # path -> {"percent": 0-99} while working, {"failed": True} when it did not work
 _pictures, _copies = ThreadPoolExecutor(1, "picture"), ThreadPoolExecutor(1, "copy")
 
@@ -51,16 +53,23 @@ def _run(path, target, before, after, duration=0, job=None):
     elif shutil.which("nice"):
         cmd = ["nice", "-n", "10", *cmd]
     try:
-        with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, **quiet) as p:
+        with _lock:
+            if _halted:
+                return False
+            p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, **quiet)
+            _procs.add(p)
+        with p:
             for line in p.stdout:
                 key, _, value = line.strip().partition("=")
                 if job is not None and key == "out_time_us" and value.isdigit() and duration:
                     job["percent"] = min(99, int(int(value) / 10_000 / duration))
-        if p.returncode or not new.exists() or not new.stat().st_size:
+        if p.returncode or _halted or not new.exists() or not new.stat().st_size:
             return False
         os.replace(new, target)
         return True
     finally:
+        with _lock:
+            _procs.discard(locals().get("p"))
         new.unlink(missing_ok=True)
 
 
@@ -101,9 +110,34 @@ def state(path):
     if (has_copy and result["picture"]) or not path.exists() or not ffmpeg_path():
         return result
     with _lock:
+        if _halted:
+            return result
         job = _jobs.get(str(path))
         if job is None:
             job = _jobs[str(path)] = {"percent": 0}
             _pictures.submit(_safely, _make_picture, path, job)
             _copies.submit(_safely, _make_copy, path, job)
     return {**result, "working": not job.get("failed"), "percent": job["percent"]}
+
+
+def halt():
+    """Stops FFmpeg and waits until no picture or copy is being made. Nothing new starts until go() is called."""
+    global _halted, _pictures, _copies
+    with _lock:
+        _halted = True
+        for p in list(_procs):
+            try:
+                p.kill()
+            except OSError:
+                pass
+    for pool in (_pictures, _copies):
+        pool.shutdown(wait=True)
+    with _lock:
+        _jobs.clear()
+        _pictures, _copies = ThreadPoolExecutor(1, "picture"), ThreadPoolExecutor(1, "copy")
+
+
+def go():
+    global _halted
+    with _lock:
+        _halted = False

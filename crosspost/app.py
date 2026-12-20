@@ -12,9 +12,9 @@ import logging
 import secrets
 from pathlib import Path
 
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
-from flask import Flask, Response, abort, current_app, jsonify, redirect, request, send_file
+from flask import Flask, g, Response, abort, current_app, jsonify, redirect, request, send_file
 
 from . import engine as engine_module
 from . import pieces, previews
@@ -53,6 +53,20 @@ def create_app(data, port=PORT, mode="pretend", step_delay=0.15, retry_delay=1.0
             origin = request.headers.get("Origin")
             if origin and origin not in {f"http://{h}" for h in hosts}:
                 abort(403)
+
+    @app.before_request
+    def gate_in():
+        """Everything that writes runs under the shared gate; deleting everything waits for all of it."""
+        if request.method not in ("GET", "HEAD") and request.endpoint != "delete_everything" or \
+                request.endpoint == "connection_back":
+            g.held = engine.gate.shared()
+            g.held.__enter__()
+
+    @app.teardown_request
+    def gate_out(_error):
+        held = g.pop("held", None)
+        if held is not None:
+            held.__exit__(None, None, None)
 
     @app.after_request
     def headers(r):
@@ -200,8 +214,11 @@ def create_app(data, port=PORT, mode="pretend", step_delay=0.15, retry_delay=1.0
         if request.form.get("sure") != "1":
             abort(400)
         had_real = engine_module.has_real_connection_file()
-        engine.delete_everything()
-        return redirect("/deleted" + ("?real=1" if had_real else ""), 303)
+        left = engine.delete_everything()
+        query = [("real", "1")] if had_real else []
+        if left:   # not everything is gone: the page says what is left and offers to try again
+            query.append(("left", ", ".join(left)))
+        return redirect("/deleted" + ("?" + urlencode(query) if query else ""), 303)
 
     if mode != "pretend":   # in pretend mode these routes don't exist
         @app.post("/connection/<platform>/start")

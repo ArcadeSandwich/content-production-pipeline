@@ -4,6 +4,7 @@ The screens call the plain functions at the bottom (draft(), post(id), history()
 the engine of the running app. Everything that matters is in the database, so a restart goes on
 with uploads that were on their way, and nothing else is ever sent by itself.
 """
+import contextlib
 import json
 import secrets
 import threading
@@ -19,6 +20,40 @@ from .store import Store, now
 
 STATES = ("sending", "stopped", "unsure", "done", "scheduled")
 TRIES = 8   # lost connections in a row before it stops and asks the person
+
+
+class Gate:
+    """Many requests that write may run together; deleting everything runs alone. Deleting is not starved."""
+    def __init__(self):
+        self._c, self._readers, self._writer, self._waiting = threading.Condition(), 0, False, 0
+
+    @contextlib.contextmanager
+    def shared(self):
+        with self._c:
+            while self._writer or self._waiting:
+                self._c.wait()
+            self._readers += 1
+        try:
+            yield
+        finally:
+            with self._c:
+                self._readers -= 1
+                self._c.notify_all()
+
+    @contextlib.contextmanager
+    def exclusive(self):
+        with self._c:
+            self._waiting += 1
+            while self._writer or self._readers:
+                self._c.wait()
+            self._waiting -= 1
+            self._writer = True
+        try:
+            yield
+        finally:
+            with self._c:
+                self._writer = False
+                self._c.notify_all()
 
 
 class Cancelled(Exception):
@@ -66,6 +101,7 @@ class Engine:
         self.mode, self.step_delay, self.retry_delay, self.port = mode, step_delay, retry_delay, port
         self.store = Store(folder)
         self.home = self.store.folder
+        self.gate = Gate()
         self.states = {}   # one-time values for the way back from a platform's sign-in page
         self.world = world or (self.store.folder.parent / "pretend-world")
         self.stopping = threading.Event()
@@ -360,17 +396,44 @@ class Engine:
         self.stopping.clear()
 
     def delete_everything(self):
-        """History, connections and the program's copies of the videos. Uploads stop first.
+        """History, connections and the program's copies of the videos. Everything that writes stops first,
+        and nothing starts while this runs. Returns the words for what could not be deleted ([] = all gone).
         The originals and videos already posted are not ours to delete; the pretend side stays."""
         import shutil
         root = self.store.folder.parent
-        self.stop_all()
-        try:
-            for name in ("pretend", "real"):
-                shutil.rmtree(root / name, ignore_errors=True)
-            self.store = Store(root / self.mode)
-        finally:
-            self.start_again()
+        with self.gate.exclusive():
+            self.stop_all()
+            previews.halt()
+            try:
+                for _ in range(3):
+                    for name in ("pretend", "real"):
+                        shutil.rmtree(root / name, ignore_errors=True)
+                    if not self._left(root):
+                        break
+                    time.sleep(0.2)
+                left = self._left(root)
+                if not left:
+                    self.store = Store(root / self.mode)   # an empty start for the next post
+                return left
+            finally:
+                previews.go()
+                self.start_again()
+
+    @staticmethod
+    def _left(root):
+        """What is still there, in words (never file names)."""
+        words = []
+        for name in ("pretend", "real"):
+            folder = root / name
+            if (folder / "app.db").exists():
+                words.append("the history")
+            if (folder / "media").exists() and any((folder / "media").rglob("*")):
+                words.append("the video copies")
+            if (folder / "connection.json").exists() or (folder / "saved-connections.key").exists():
+                words.append("the saved connection")
+            if (folder / "google-client.json").exists():
+                words.append("the Google key file")
+        return list(dict.fromkeys(words))
 
     # ----- reading -----
     def _post(self, p):

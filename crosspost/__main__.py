@@ -6,7 +6,7 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
-from werkzeug.serving import BaseWSGIServer, WSGIRequestHandler as Handler
+from werkzeug.serving import ThreadedWSGIServer, WSGIRequestHandler as Handler
 
 from .app import PORT, create_app
 
@@ -19,8 +19,10 @@ class Quiet(Handler):
         pass
 
 
-class Server(BaseWSGIServer):
+class Server(ThreadedWSGIServer):
+    """Several requests at once: one silent connection or one slow request never freezes the pages."""
     allow_reuse_address = False   # on Windows this would let a second copy take the same port
+    daemon_threads = True
 
 
 current = []   # the server of this process, so a test can end it
