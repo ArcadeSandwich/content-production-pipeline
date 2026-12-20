@@ -123,6 +123,8 @@ def create_app(data, port=PORT, mode="pretend", step_delay=0.15, retry_delay=1.0
     @app.post("/post")
     def post_it():
         token = request.form.get("draft") or (request.get_json(silent=True) or {}).get("draft")
+        if not token:   # a page that doesn't say which draft it shows posts nothing
+            abort(400)
         try:
             post_id = engine.post_draft(token)
         except Problem as p:

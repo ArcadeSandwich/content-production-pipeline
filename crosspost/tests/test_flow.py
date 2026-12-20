@@ -195,3 +195,14 @@ class NotLater(Base):
         self.assertTrue(self.engine.again(post_id, "youtube-pretend"))      # only the person starts it
         self.settle()
         self.assertEqual(self.videos("youtube-pretend"), 1)
+
+
+class DraftIdRequired(Base):
+    def test_post_without_a_draft_id_posts_nothing(self):                  # X5.5, C1
+        self.ready()
+        for data in ({}, {"draft": ""}):
+            self.assertEqual(self.post("/post", data).status_code, 400)
+        self.assertEqual(self.post("/post", json_={}).status_code, 400)
+        self.assertEqual(self.engine.history(), [])
+        self.assertIsNotNone(self.engine.draft()["clip"])                  # the draft is untouched
+        self.assertEqual(self.post("/post", {"draft": self.draft_id()}).status_code, 303)
