@@ -455,8 +455,57 @@ class Engine:
         row = self.store.send(post_id, platform_id)
         return bool(row and json.loads(row["extra"] or "{}").get("finishing"))
 
+    DB_WAIT = 2.5   # seconds the database may be waited for in a delete: the answer must not take long
+
+    def _limited(self, work, seconds=None):
+        """Runs work() but waits at most that long. Raises sqlite3.Error when it fails or takes too long."""
+        box = {}
+        def run():
+            try:
+                box["done"] = work()
+            except BaseException as e:
+                box["failed"] = e
+        t = threading.Thread(target=run, name="database", daemon=True)
+        t.start()
+        t.join(seconds or self.DB_WAIT)
+        if t.is_alive():
+            raise sqlite3.OperationalError("the database did not answer in time")
+        if "failed" in box:
+            raise box["failed"]
+        return box.get("done")
+
+    def _mark(self):
+        return self.store.folder.parent / "deleting.mark"
+
+    def _stop_rows(self):
+        """Every send that is on its way becomes stopped, or unsure if its last piece was on its way, so that
+        no start finishes it. True when it worked (also when there was nothing to change)."""
+        def work():
+            con = sqlite3.connect(self.store.folder / "app.db", timeout=self.DB_WAIT - 0.5, isolation_level=None)
+            try:
+                con.execute("BEGIN IMMEDIATE")
+                for post_id, platform, extra in con.execute(
+                        "SELECT post_id, platform, extra FROM sends WHERE state = 'sending'").fetchall():
+                    last = bool(json.loads(extra or "{}").get("finishing"))
+                    con.execute("UPDATE sends SET state = ?, message = ?, updated = ? WHERE post_id = ? AND platform = ?",
+                                ("unsure" if last else "stopped", UNSURE_TEXT if last else
+                                 "This was stopped because everything was being deleted.", now(), post_id, platform))
+                con.execute("COMMIT")
+            finally:
+                con.close()
+        try:
+            self._limited(work)
+            return True
+        except (sqlite3.Error, OSError, ValueError):
+            return False
+
     def resume(self):
-        """After a restart: only uploads that were on their way go on."""
+        """After a restart: only uploads that were on their way go on. A delete that was not finished
+        (its mark is there) sends nothing: it first stops those uploads for good."""
+        if self._mark().exists():
+            if self._stop_rows():
+                self._mark().unlink(missing_ok=True)
+            return
         for r in self.store.query("SELECT post_id, platform, address FROM sends WHERE state = 'sending'"):
             with self._lock:
                 busy = (r["post_id"], r["platform"]) in self._running
@@ -522,14 +571,26 @@ class Engine:
         for p in self.platforms():
             p.cancel()   # first of all: whatever waits for a platform ends now, so nothing holds the gate up
         with self.gate.exclusive():
-            maybe = any(json.loads(r["extra"] or "{}").get("finishing")
-                        for r in self.store.query("SELECT extra FROM sends WHERE state = 'sending'"))
+            try:   # first a small mark: if the database can't be written now, the next start still knows
+                self._mark().write_text("deleting")
+            except OSError:
+                return ["everything (the delete could not begin)"], False
+            try:
+                maybe = any(json.loads(r["extra"] or "{}").get("finishing") for r in self._limited(
+                    lambda: self.store.query("SELECT extra FROM sends WHERE state = 'sending'")))
+            except sqlite3.Error:
+                maybe = True   # it can't be read: a video may be on its way
             with self._wlock:
                 self.generation += 1   # every running send is now of an ended generation: it never writes again
             alive = self.stop_all()
+            rows_safe = self._stop_rows()   # no start may finish an upload that was on its way
             previews.halt()
             try:
-                self.store.remember_numbers()
+                words = []
+                try:
+                    self._limited(self.store.remember_numbers)
+                except (sqlite3.Error, OSError):
+                    words.append("the history")
                 for _ in range(3):
                     for name in ("pretend", "real"):
                         shutil.rmtree(root / name, ignore_errors=True)
@@ -537,10 +598,16 @@ class Engine:
                         break
                     time.sleep(0.2)
                 left = self._left(root)
-                self.store = Store(root / self.mode)   # always: an empty start for the next post, whatever a tab made
+                rows_safe = rows_safe or "the history" not in left   # the rows are changed or gone
+                try:
+                    self.store = self._limited(lambda: Store(root / self.mode))   # an empty start for the next post
+                except (sqlite3.Error, OSError):
+                    left.append("the history")   # the old one stays in use until the other program lets go
                 if alive:
                     left.append("an upload that is still stopping")
-                return left, maybe
+                if rows_safe:
+                    self._mark().unlink(missing_ok=True)
+                return list(dict.fromkeys(left + words)), maybe
             finally:
                 previews.go()
                 self.start_again()
