@@ -104,8 +104,7 @@
     // A year that is still being typed (2, 20, 202) is a time too, so only one within the limits counts.
     const local = at => new Date(at - new Date(at).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
     const limits = () => {
-      const last = new Date(); last.setFullYear(last.getFullYear() + 2);
-      time.min = local(Date.now()); time.max = local(last.getTime());
+      time.min = local(Date.now()); time.max = local(Date.now() + 730 * 864e5);   // the same two years as the program
     };
     const allowed = () => { limits(); return time.value && !time.validity.rangeUnderflow && !time.validity.rangeOverflow; };
     const moment = () => allowed() ? new Date(time.value).toISOString() : '';
