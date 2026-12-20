@@ -1,6 +1,6 @@
 # Crosspost: scope and acceptance checks
 
-Status: draft. Building starts only after the Admin's yes to the plan.
+Status: round 1 approved by the Admin on 2026-12-20 ("Yes, start round 1", passed on by Server 2).
 This file is the only source for what gets built. New comments from the Admin become numbered items here.
 
 ## What it is
