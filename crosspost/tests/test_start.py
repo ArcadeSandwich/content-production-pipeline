@@ -170,10 +170,10 @@ class OneCopy(Base):
         self.assertFalse(data.exists())                                     # not even the folder was made
 
     def test_resume_comes_after_the_port_and_the_lock(self):
-        calls = []
+        calls, test = [], self
         from crosspost.engine import Engine
         real = Engine.resume
-        with mock.patch.object(Engine, "resume", lambda self: (calls.append((self.data / "x" / "running.lock").exists()), real(self))), \
+        with mock.patch.object(Engine, "resume", lambda eng: (calls.append((test.data / "x" / "running.lock").exists()), real(eng))), \
                 mock.patch.object(start, "running", wraps=start.running):
             port = free_port()
             self.run_main(port, self.data / "x")
