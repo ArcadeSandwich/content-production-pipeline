@@ -1,5 +1,6 @@
 // Walks through the whole program in a hidden browser, like a person with a mouse and a keyboard. test_browser.py starts it:
 // node walk.mjs TREE OUT PORT PYTHON BROWSER FFMPEG      The pictures it takes stay in OUT.
+// It ends with 0 when all is well, 1 when something is wrong and 2 when the clocks on the internet can't be reached.
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -7,6 +8,12 @@ const [TREE, OUT, PORT, PY, CHROME, FF] = process.argv.slice(2), BASE = `http://
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let bad = 0, t0 = Date.now();
 const check = (ok, what, more = '') => { if (!ok) bad++; console.log(`${String(Math.round((Date.now() - t0) / 1000)).padStart(3)}s ${ok ? "ok  " : "FAIL"} ${what}${ok ? '' : `  -> ${String(more).replace(/\s+/g, ' ').slice(-260)}`}`); };
+// the program asks these clocks before it schedules anything, so without them the walk would stop halfway
+try { execFileSync(PY, ['-B', '-c', 'import sys\nfrom crosspost import clock\ntry: clock.check()\nexcept clock.NoClock: sys.exit(2)'], { cwd: TREE, stdio: ['ignore', 'inherit', 'inherit'] }); }
+catch (e) {
+  if (e.status !== 2) throw e;
+  console.log("The clocks on the internet can't be reached, and scheduling needs them. The walk did not run."); process.exit(2);
+}
 fs.mkdirSync(OUT, { recursive: true });
 const DATA = fs.mkdtempSync(path.join(OUT, 'data-')), PROFILE = fs.mkdtempSync(path.join(OUT, 'chrome-'));
 const CLIP = path.join(OUT, 'Evening at the harbour.mp4');
@@ -62,7 +69,7 @@ class Tab {
   }
   async until(expression, what, ms = 15000) {
     for (const end = Date.now() + ms; Date.now() < end;) { try { if (await this.js(`document.readyState === 'complete' && (${expression})`)) return true; } catch {} await sleep(50); }
-    check(false, what || expression, await this.js('location.href + " | " + document.body.innerText.slice(0, 400)')); return false;
+    check(false, what || expression, await this.js('location.href + " | " + document.body.innerText.slice(0, 400) + " | " + (document.querySelector("#problem:not([hidden])")?.innerText || "")')); return false;
   }
   async go(address) { await this.do('Page.navigate', { url: address.startsWith('http') ? address : BASE + address }); await sleep(50); await this.until(`document.readyState === 'complete' && location.href.startsWith('${BASE}')`); }
   async key(key, code = key, number = 0, text = '') { await this.do('Input.dispatchKeyEvent', { type: 'keyDown', key, code, windowsVirtualKeyCode: number, text }); await this.do('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: number }); }
@@ -243,12 +250,22 @@ try {
   await a.click('#go'); await a.until(`${states} === 'scheduled'`, 'scheduled');
   check((await a.js(`document.getElementById('results').innerText`)).includes(`makes it public at ${SAID}`), 'the time on the result', await a.js(`document.getElementById('results').innerText`));
   // its time comes while the page is open
-  await write('Almost there', [1]); await sleep(1600);
-  await a.js(`(value => fetch('/post', { method: 'POST', headers: { 'X-Form-Key': value('form_key'), 'Content-Type': 'application/json' }, body: JSON.stringify({
-    draft: value('draft'), clip: value('clip'), title: value('title'), caption: '', platforms: { [document.querySelector('.pfbox').dataset.platform]: {} },
-    later: true, when: new Date(Date.now() + 9000).toISOString() }) }).then(r => { location.assign(r.url); }))(name => document.querySelector('[name=' + name + ']').value)`);
-  await a.until(`${states} === 'scheduled'`, 'scheduled for in a few seconds');
-  check((await a.js(`document.getElementById('results').innerText`)).includes('makes it public at'), 'before its time');
+  const many = async () => { await b.go('/history'); return b.js(`document.querySelectorAll('.postrow').length`); }, posted = await many();
+  await write('Almost there', [1]); await a.type('[name=caption]', 'Nearly home.'); await a.choose(`${box(1)} select`, 'unlisted'); await a.click('[name=moment][value=later]');
+  const soon = new Date(Date.now() + 5 * 60000), SOON = `${soon.getFullYear()}-${two(soon.getMonth() + 1)}-${two(soon.getDate())}T${two(soon.getHours())}:${two(soon.getMinutes())}`;
+  await a.choose('#time', SOON); await a.click('#go');
+  await a.until(`document.querySelector('#problem:not([hidden])')?.innerText.includes('at least 10 minutes from now')`, 'five minutes ahead is refused, with the reason');
+  const kept = `JSON.stringify([location.pathname, ...['[name=title]', '[name=caption]', '${box(1)} select', '[name=moment]:checked', '#time'].map(s => document.querySelector(s).value), document.querySelector('${box(1)} [data-pick]').checked])`;
+  const wanted = JSON.stringify(['/', 'Almost there', 'Nearly home.', 'unlisted', 'later', SOON, true]);
+  check(await a.js(kept) === wanted, 'the text and the choices stay', await a.js(kept));
+  await sleep(900); await a.go('/'); check(await a.js(kept) === wanted, 'also after a reload', await a.js(kept));
+  check(await many() === posted, 'and nothing is posted', await many());
+  await a.choose('#time', TIME); await a.click('#go'); await a.until(`${states} === 'scheduled'`, 'a later time is accepted');
+  // nobody can wait for that, so this one post is moved to a few seconds from now in the walk's own database
+  execFileSync(PY, ['-c', 'import sqlite3, sys; c = sqlite3.connect(sys.argv[1], timeout=30); n = c.execute("UPDATE posts SET when_at = ? WHERE id = ?", sys.argv[2:]).rowcount; c.commit(); c.close(); sys.exit(n != 1)',
+    path.join(DATA, 'pretend', 'app.db'), new Date(Date.now() + 8000).toISOString().replace('Z', '+00:00'), (await number(a)).split('/').pop()]);
+  await a.go(await number(a));
+  check((await a.js(`document.getElementById('results').innerText`)).includes('makes it public at'), 'before its time', await a.js(`document.getElementById('results').innerText`));
   await a.until(`document.getElementById('results').innerText.includes('It was set to go public at')`, 'after its time the open page says so by itself', 20000);
   check(await a.js(`document.querySelector('#results a') === null`), 'a pretend result has no link');
   await behave(1, 'fail'); await write('Morning coffee', [1, 2]); await a.click('#go'); await a.until(`${states} === 'stopped,done'`, 'the last one'); const last = await number(a);
