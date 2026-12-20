@@ -19,7 +19,7 @@ from flask import Flask, Response, abort, current_app, jsonify, redirect, reques
 from . import engine as engine_module
 from . import pieces, previews
 from .engine import Engine
-from .media import store_upload, stored_path
+from .media import looks_like_video, store_upload, stored_path
 from .platforms import Problem
 
 PORT = 8137
@@ -65,7 +65,8 @@ def create_app(data, port=PORT, mode="pretend", step_delay=0.15, retry_delay=1.0
     @app.context_processor
     def for_templates():
         return {"form_key": lambda: app.config["FORM_KEY"], "pretend": engine.mode == "pretend",
-                "platforms": engine.info}
+                "platforms": engine.info,
+                "media_notice": engine.media_notice}
 
     @app.errorhandler(Exception)
     def broke(e):
@@ -80,7 +81,7 @@ def create_app(data, port=PORT, mode="pretend", step_delay=0.15, retry_delay=1.0
 
     @app.get("/__crosspost")
     def whoami():
-        return {"program": "crosspost"}
+        return {"program": "crosspost", "mode": engine.mode}
 
     # ----- the draft and posting -----
     def open_draft():
@@ -155,6 +156,8 @@ def create_app(data, port=PORT, mode="pretend", step_delay=0.15, retry_delay=1.0
         try:
             if up.path.stat().st_size == 0:
                 return jsonify(problem="That file is empty."), 400
+            if not looks_like_video(up.path, up.filename):
+                return jsonify(problem="That file is not a video."), 400
             sha, size, path = store_upload(up, engine.store.media)
         finally:
             up.done()

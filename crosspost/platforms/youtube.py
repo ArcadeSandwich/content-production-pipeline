@@ -316,8 +316,8 @@ class YouTube(Platform):
     def check(self, post, options, clip, when):
         if not (self.connection() or {}).get("connected"):
             raise Problem("YouTube is not connected. Connect it on the settings page first.")
-        if not clip or not clip.get("width"):
-            raise Problem("This file is not a video that can be posted.")
+        if not clip:
+            raise Problem("Choose a video first.")
         self._video(post, options, when)
         if when and _utc(when).timestamp() - _real_time() < AHEAD:
             raise Problem("The publish time must be at least 10 minutes from now. Choose a later time.")

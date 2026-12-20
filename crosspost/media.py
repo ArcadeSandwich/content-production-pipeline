@@ -82,3 +82,22 @@ def store_upload(file_storage, media_dir):
 def stored_path(media_dir, sha, filename):
     ext = _ending(filename)
     return Path(media_dir) / sha[:2] / f"{sha}{ext}"
+
+
+_MAGIC = (b"\x1a\x45\xdf\xa3", b"OggS", b"FLV\x01", b"\x30\x26\xb2\x75\x8e\x66\xcf\x11", b"\x00\x00\x01\xba",
+          b"\x00\x00\x01\xb3")
+VIDEO_ENDINGS = {".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi", ".mpg", ".mpeg", ".ts", ".m2ts", ".flv", ".wmv",
+                 ".asf", ".ogv", ".3gp", ".mts"}
+
+
+def looks_like_video(path, name=None):
+    """Judged by the file's ending and its first bytes, so it works without FFmpeg."""
+    if Path(name or path).suffix.lower() not in VIDEO_ENDINGS:
+        return False
+    try:
+        with open(path, "rb") as f:
+            head = f.read(16)
+    except OSError:
+        return False
+    return (head[4:8] == b"ftyp" or head.startswith(_MAGIC) or (head[:4] == b"RIFF" and head[8:12] == b"AVI ")
+            or head[:1] == b"\x47" or head[4:8] in (b"moov", b"mdat", b"free", b"wide", b"skip"))

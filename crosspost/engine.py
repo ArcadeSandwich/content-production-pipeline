@@ -93,6 +93,16 @@ class Engine:
             raise Problem("That setting is not known.")
         self.store.set_setting(f"pretend:{platform_id}", behaviour)
 
+    def media_notice(self):
+        """One plain sentence when FFmpeg or FFprobe is missing, else None. The program posts without them."""
+        from .media import ffprobe_path
+        from .previews import ffmpeg_path
+        missing = [n for n, f in (("FFprobe", ffprobe_path), ("FFmpeg", ffmpeg_path)) if not f()]
+        if not missing:
+            return None
+        return (f"{' and '.join(missing)} {'is' if len(missing) == 1 else 'are'} not installed, so there is no picture, "
+                "length or size to show for the video. Posting works without them.")
+
     # ----- connecting to a platform -----
     STATE_LIFE = 15 * 60
 
@@ -131,8 +141,9 @@ class Engine:
         path = stored_path(self.store.media, sha, name)
         info = previews.probe(path) or {}
         state = previews.state(path)
-        return {"name": name, "size": size, "seconds": round(info.get("duration", 0), 1),
-                "width": info.get("width", 0), "height": info.get("height", 0),
+        return {"name": name, "size": size, "known": bool(info),   # without FFprobe: no length or shape
+                "seconds": round(info["duration"], 1) if info else None,
+                "width": info.get("width"), "height": info.get("height"),
                 "picture": f"/clip/{sha}/picture", "preview": f"/clip/{sha}/preview",
                 "picture_ready": state["picture"], "preview_ready": state["copy"]}
 

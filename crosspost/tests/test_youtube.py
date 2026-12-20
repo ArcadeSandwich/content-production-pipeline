@@ -259,11 +259,23 @@ class Posting(RealBase):
             self.engine.post_draft()
         self.assertEqual(self.google.log, [])
 
-    def test_a_file_that_is_no_video_is_refused(self):
-        with mock.patch("crosspost.previews.probe", lambda p: None):
-            self.ready(platforms=("youtube",))
-            with self.assertRaises(platforms.Problem):
-                self.engine.post_draft()
+    def test_unknown_size_is_no_reason_to_refuse(self):                     # E
+        with mock.patch("crosspost.previews.probe", lambda p: None):        # no FFprobe
+            post_id = self.post_now()
+            self.assertEqual(self.engine.post(post_id)["clip"]["known"], False)
+            self.settle()
+        self.assertEqual(self.states(post_id), {"youtube": "done"})
+        self.assertEqual(len(self.google.videos), 1)
+
+    def test_what_is_no_video_is_refused_by_type_and_first_bytes(self):    # E
+        text = self.original.with_name("notes.txt")
+        text.write_bytes(b"hello")
+        self.assertEqual(self.upload(text).status_code, 400)
+        fake = self.original.with_name("fake.mp4")
+        fake.write_bytes(b"this is only text, not a video at all")
+        self.assertEqual(self.upload(fake).status_code, 400)
+        self.assertIsNone(self.engine.draft()["clip"])
+        self.assertEqual(self.upload().status_code, 200)
 
     def test_youtube_refusals_are_sentences(self):
         self.google.trouble[2] = (403, {"error": {"errors": [{"reason": "quotaExceeded"}]}})

@@ -27,7 +27,7 @@ class Base(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.data = Path(tmp.name) / "data"
         self.original = Path(tmp.name) / "original.mp4"
-        self.original.write_bytes(b"not really a video " * 5000)
+        self.original.write_bytes(b"\x00\x00\x00\x18ftypmp42" + b"not really a video " * 5000)
         socket.socket.connect = _only_here
         self.addCleanup(setattr, socket.socket, "connect", _connect)
         self.start()
