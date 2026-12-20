@@ -36,6 +36,18 @@ class NoFFmpeg(Base):
             self.assertIn("FFprobe and FFmpeg are not installed", notice)
             self.assertIn("Posting works without them", notice)
 
+    def test_picture_and_preview_say_there_will_be_none(self):             # I
+        self.ready()
+        with mock.patch.object(previews, "ffmpeg_path", lambda: None):
+            clip = self.engine.draft()["clip"]
+        self.assertEqual((clip["picture_ready"], clip["preview_ready"]), (None, None))
+        with mock.patch.object(previews, "state", lambda p: {"picture": False, "copy": False, "working": True, "percent": 3}):
+            clip = self.engine.draft()["clip"]
+        self.assertEqual((clip["picture_ready"], clip["preview_ready"]), (False, False))
+        with mock.patch.object(previews, "state", lambda p: {"picture": True, "copy": False, "working": True, "percent": 3}):
+            clip = self.engine.draft()["clip"]
+        self.assertEqual((clip["picture_ready"], clip["preview_ready"]), (True, False))
+
     def test_no_notice_when_both_are_there(self):                          # E
         with mock.patch.object(media, "ffprobe_path", lambda: "x"), mock.patch.object(previews, "ffmpeg_path", lambda: "y"):
             self.assertIsNone(self.engine.media_notice())

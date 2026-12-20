@@ -145,7 +145,12 @@ class Engine:
                 "seconds": round(info["duration"], 1) if info else None,
                 "width": info.get("width"), "height": info.get("height"),
                 "picture": f"/clip/{sha}/picture", "preview": f"/clip/{sha}/preview",
-                "picture_ready": state["picture"], "preview_ready": state["copy"]}
+                "picture_ready": self._ready(state, "picture"), "preview_ready": self._ready(state, "copy")}
+
+    @staticmethod
+    def _ready(state, what):
+        """True: it is there. False: it is being made, wait. None: there will be none (no FFmpeg, or it failed)."""
+        return True if state[what] else (False if state["working"] else None)
 
     def draft(self):
         d = self.store.query("SELECT * FROM draft WHERE id = 1")[0]
