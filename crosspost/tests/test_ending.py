@@ -232,6 +232,19 @@ class AddressNotKnown(RealBase):
         self.assertLessEqual(len(starts), 9)                                # the same limit as a lost connection
         self.assertEqual(self.states(post_id), {"youtube": "stopped"})
 
+    def test_a_first_piece_accepted_by_every_new_address_does_not_start_the_count_again(self):   # X8.5
+        orig = self.google.answer
+        def second_piece_unknown(method, url, data, headers):
+            up = self.google.uploads.get(url)
+            if method == "PUT" and up is not None and len(up["data"]) >= youtube.PIECE:
+                return 404, {}, {}                                          # the first piece was taken, the next not
+            return orig(method, url, data, headers)
+        self.google.answer = second_piece_unknown
+        post_id = self.post_now()
+        self.assertTrue(self.wait_for(lambda: self.states(post_id) == {"youtube": "stopped"}, 20))
+        starts = [r for r in self.google.log if r[0] == "POST" and "upload" in r[1]]
+        self.assertLessEqual(len(starts), 9)                                # it ends, it does not go on for ever
+
 
 class Disconnecting(RealBase):
     def test_a_connection_that_cannot_be_opened_is_not_told_to_google(self):    # X6.4

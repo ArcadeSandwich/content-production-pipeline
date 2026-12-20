@@ -110,6 +110,7 @@ class Job:
         self.home = engine.home
         self.lost = 0
         self.moved = False
+        self.peak = self.sent   # the farthest this try has got
         self.world = engine.world
         self.clip = stored_path(engine.store.media, post["clip_sha"], post["clip_name"])
         self.when = post["when_at"]
@@ -125,6 +126,7 @@ class Job:
         self._engine._write(self.gen, self.post_id, self.platform, **values)
         if values.get("sent", 0) > self.sent:
             self.moved = True
+        self.peak = max(self.peak, values.get("sent", 0))
         self.address, self.sent = values.get("address", self.address), values.get("sent", self.sent)
 
     def progress(self, percent):
@@ -405,6 +407,7 @@ class Engine:
 
     def _send_loop(self, post_id, platform_id, gen):
         lost = 0
+        best = None   # the farthest this upload has ever got: only getting further than that counts as moving on
         while not self.stopping.is_set() and gen == self.generation:
             row = self.store.send(post_id, platform_id)
             platform = self.platform(platform_id)
@@ -417,10 +420,12 @@ class Engine:
             post = self.store.query("SELECT * FROM posts WHERE id = ?", (post_id,))[0]
             job = Job(self, row, post, json.loads(row["options"]), gen)
             job.lost = lost
+            best = row["sent"] if best is None else best
             try:
                 link = platform.send(job)
             except Lost:
-                lost = 1 if job.moved else lost + 1
+                lost = 1 if job.peak > best else lost + 1   # a new address starting again does not count
+                best = max(best, job.peak)
                 if lost > TRIES:
                     self._end_badly(gen, post_id, platform_id,
                                     "The connection was lost. Try again: it goes on where it stopped.")
