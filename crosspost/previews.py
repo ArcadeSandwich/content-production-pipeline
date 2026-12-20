@@ -46,7 +46,7 @@ def _run(path, target, before, after, duration=0, job=None):
     """Runs FFmpeg into a temporary file first, so a half-made file is never shown."""
     new = target.with_name(f"{target.stem}.{secrets.token_hex(4)}.part{target.suffix}")
     cmd = [ffmpeg_path(), "-nostdin", "-v", "error", "-y", "-progress", "pipe:1", *before,
-           "-format_whitelist", FORMATS, "-i", str(path), "-map", "0:v:0", *after, str(new)]
+           "-protocol_whitelist", "file,pipe", "-format_whitelist", FORMATS, "-i", str(path), "-map", "0:v:0", *after, str(new)]
     quiet = {}
     if os.name == "nt":   # lets everything else on the machine go first
         quiet["creationflags"] = subprocess.BELOW_NORMAL_PRIORITY_CLASS | subprocess.CREATE_NO_WINDOW

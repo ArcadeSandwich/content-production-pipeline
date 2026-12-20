@@ -12,8 +12,12 @@ BASE = "http://" + HOST
 _connect = socket.socket.connect
 
 
+REACHED = []   # every try to leave this computer; a test is red when this is not empty, even if the error was caught
+
+
 def _only_here(self, address, *a):
     if not (isinstance(address, tuple) and address[0] in ("127.0.0.1", "localhost", "::1")):
+        REACHED.append(str(address))   # remembered: code that swallows the error can't hide it
         raise AssertionError("the program reached out to " + str(address))
     return _connect(self, address, *a)
 
@@ -30,7 +34,16 @@ class Base(unittest.TestCase):
         self.original.write_bytes(b"\x00\x00\x00\x18ftypmp42" + b"not really a video " * 5000)
         socket.socket.connect = _only_here
         self.addCleanup(setattr, socket.socket, "connect", _connect)
+        REACHED.clear()
+        self.addCleanup(self.nothing_left_the_computer)
         self.start()
+
+    expect_reaching_out = False   # only the test that tests the guard sets this
+
+    def nothing_left_the_computer(self):
+        if not self.expect_reaching_out:
+            self.assertEqual(REACHED, [], "something tried to reach an outside address")
+        REACHED.clear()
 
     def start(self, resume=True):
         self.app = create_app(self.data, step_delay=self.delay, retry_delay=0.01, resume=resume)
