@@ -309,8 +309,19 @@ class Engine:
 
     def resume(self):
         """After a restart: only uploads that were on their way go on."""
-        for r in self.store.query("SELECT post_id, platform FROM sends WHERE state = 'sending'"):
-            self._start(r["post_id"], r["platform"])
+        for r in self.store.query("SELECT post_id, platform, address FROM sends WHERE state = 'sending'"):
+            with self._lock:
+                busy = (r["post_id"], r["platform"]) in self._running
+            if busy:
+                continue
+            if r["address"]:
+                self._start(r["post_id"], r["platform"])
+            else:   # "post now" that never began is not sent later by itself
+                self.store.execute(
+                    "UPDATE sends SET state = 'stopped', message = ?, updated = ? "
+                    "WHERE post_id = ? AND platform = ? AND state = 'sending' AND address IS NULL",
+                    ("This was not sent, because the program was closed before the upload began.", now(),
+                     r["post_id"], r["platform"]))
 
     def again(self, post_id, platform_id, sure=False):
         """Try again. Stopped: always. Unsure: only with sure. Only one caller wins. Returns whether it started."""

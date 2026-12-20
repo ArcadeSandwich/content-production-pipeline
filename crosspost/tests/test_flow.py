@@ -175,3 +175,23 @@ class Flow(Base):
         post_id = self.engine.post_draft()
         self.settle()
         self.assertEqual(self.states(post_id), {"youtube-pretend": "scheduled"})
+
+
+class NotLater(Base):
+    def test_a_send_that_never_began_is_not_sent_after_a_restart(self):    # X5.1, C4
+        self.delay = 0
+        self.start(resume=False)                                            # the program is closed before it begins
+        self.ready(platforms=("youtube-pretend", "second-pretend"))
+        with self.engine._lock:
+            self.engine.stopping.set()                                      # nothing starts: like a closed program
+        post_id = self.engine.post_draft()
+        self.engine.stopping.clear()
+        self.assertEqual(self.states(post_id), {"youtube-pretend": "sending", "second-pretend": "sending"})
+        self.start()                                                        # started again: resume() runs
+        self.settle()
+        self.assertEqual(self.states(post_id), {"youtube-pretend": "stopped", "second-pretend": "stopped"})
+        self.assertEqual(self.videos(), 0)
+        self.assertIn("closed before the upload began", self.engine.post(post_id)["platforms"][0]["message"])
+        self.assertTrue(self.engine.again(post_id, "youtube-pretend"))      # only the person starts it
+        self.settle()
+        self.assertEqual(self.videos("youtube-pretend"), 1)
