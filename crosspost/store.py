@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS sends (
     post_id INTEGER NOT NULL REFERENCES posts (id), platform TEXT NOT NULL,
     state TEXT NOT NULL, percent INTEGER NOT NULL DEFAULT 0, message TEXT NOT NULL DEFAULT '',
     link TEXT NOT NULL DEFAULT '', options TEXT NOT NULL DEFAULT '{}',
-    sent INTEGER NOT NULL DEFAULT 0, address TEXT, updated TEXT NOT NULL,
+    sent INTEGER NOT NULL DEFAULT 0, address TEXT, extra TEXT NOT NULL DEFAULT '{}', updated TEXT NOT NULL,
     PRIMARY KEY (post_id, platform));
 """
 
@@ -39,6 +39,8 @@ class Store:
         try:
             with con:
                 con.executescript(SCHEMA)
+                if "extra" not in [r["name"] for r in con.execute("PRAGMA table_info(sends)")]:
+                    con.execute("ALTER TABLE sends ADD COLUMN extra TEXT NOT NULL DEFAULT '{}'")
                 con.execute("INSERT OR IGNORE INTO draft (id, token) VALUES (1, ?)", (secrets.token_hex(8),))
         finally:
             con.close()

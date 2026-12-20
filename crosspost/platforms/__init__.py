@@ -22,6 +22,7 @@ class Platform:
     label = ""
     pretend = False
     can_schedule = False
+    home = None    # the folder of this mode (set by all()): where a connection and its key may be kept
     options = ()   # each: {"name", "label", "kind": "select"|"check"|"text", "choices": [...], "default"}
 
     def connection(self):
@@ -35,6 +36,19 @@ class Platform:
         """Send the clip. Go on where job.sent says. Return the link of the posted video.
         Raise Problem, Lost or Unsure. Call job.step() often: it reports progress and stops on request."""
         raise NotImplementedError
+
+    # Platforms that need a connection (a sign-in on the platform's own page) override these three.
+    def connect_start(self, connect):
+        """Returns (the platform's page to open, what to remember until the person is back)."""
+        raise Problem("This platform needs no connection.")
+
+    def connect_back(self, connect, started, args):
+        """The person is back. args: the query of the way back. Returns the account's name."""
+        raise Problem("This platform needs no connection.")
+
+    def connect_end(self, connect):
+        """Forget the connection here and withdraw it at the platform. False = the platform was not told."""
+        raise Problem("This platform needs no connection.")
 
     def defaults(self):
         return {o["name"]: o.get("default", False if o["kind"] == "check" else "") for o in self.options}
@@ -68,14 +82,17 @@ def unregister(cls):
         _registry.remove(cls)
 
 
-def all(mode="pretend"):
+def all(mode="pretend", home=None):
     """The platforms of one mode. Pretend mode never lists a real platform, so it can't reach a real connection."""
     from . import pretend, real   # noqa: F401  (they register themselves)
-    return [c() for c in _registry if c.pretend == (mode == "pretend")]
+    made = [c() for c in _registry if c.pretend == (mode == "pretend")]
+    for p in made:
+        p.home = home
+    return made
 
 
-def get(platform_id, mode="pretend"):
-    for p in all(mode):
+def get(platform_id, mode="pretend", home=None):
+    for p in all(mode, home):
         if p.id == platform_id:
             return p
     return None

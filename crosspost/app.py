@@ -12,6 +12,8 @@ import logging
 import secrets
 from pathlib import Path
 
+from urllib.parse import quote
+
 from flask import Flask, Response, abort, current_app, jsonify, redirect, request, send_file
 
 from . import engine as engine_module
@@ -32,7 +34,7 @@ def create_app(data, port=PORT, mode="pretend", step_delay=0.15, retry_delay=1.0
     app = Flask(__name__, static_folder=None)
     app.config.update(PORT=port, MAX_CONTENT_LENGTH=pieces.MAX_PIECE + 1024 * 1024)
     app.config["FORM_KEY"] = secrets.token_urlsafe(32)
-    engine = Engine(data / mode, mode, data / "pretend-world", step_delay, retry_delay)
+    engine = Engine(data / mode, mode, data / "pretend-world", step_delay, retry_delay, port)
     app.extensions["crosspost"] = engine
     # No request log, and nothing the person wrote in any log.
     logging.getLogger("werkzeug").setLevel(logging.CRITICAL)
@@ -111,7 +113,7 @@ def create_app(data, port=PORT, mode="pretend", step_delay=0.15, retry_delay=1.0
         except Problem as p:
             if request.is_json or request.headers.get("Accept", "").startswith("application/json"):
                 return jsonify(problem=str(p)), 400
-            return redirect("/?problem=" + __import__("urllib.parse").parse.quote(str(p)), 303)
+            return redirect("/?problem=" + quote(str(p)), 303)
         return redirect(f"/post/{post_id}", 303)
 
     @app.get("/post/<int:post_id>/state")
@@ -197,6 +199,33 @@ def create_app(data, port=PORT, mode="pretend", step_delay=0.15, retry_delay=1.0
         had_real = engine_module.has_real_connection_file()
         engine.delete_everything()
         return redirect("/deleted" + ("?real=1" if had_real else ""), 303)
+
+    if mode != "pretend":   # in pretend mode these routes don't exist
+        @app.post("/connection/<platform>/start")
+        def connection_start(platform):
+            try:
+                return redirect(engine.connect_start(platform), 303)
+            except Problem as p:
+                return redirect("/settings?problem=" + quote(str(p)), 303)
+
+        @app.get("/connection/<platform>/back")
+        def connection_back(platform):
+            """The only GET that changes something. Only a one-time value we made ourselves is accepted."""
+            try:
+                name = engine.connect_back(platform, request.args)
+            except PermissionError:
+                abort(403)
+            except Problem as p:
+                return redirect("/settings?problem=" + quote(str(p)), 303)
+            return redirect("/settings?connected=" + quote(name), 303)
+
+        @app.post("/connection/<platform>/end")
+        def connection_end(platform):
+            try:
+                told = engine.connect_end(platform)
+            except Problem as p:
+                return redirect("/settings?problem=" + quote(str(p)), 303)
+            return redirect("/settings" + ("" if told else "?not_told=1"), 303)
 
     try:
         from . import pages

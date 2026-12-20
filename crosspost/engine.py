@@ -8,6 +8,7 @@ import json
 import secrets
 import threading
 import time
+from types import SimpleNamespace
 
 from flask import current_app
 
@@ -30,7 +31,10 @@ class Job:
         self._engine, self.post_id, self.platform = engine, row["post_id"], row["platform"]
         self.options, self.post = options, post
         self.address, self.sent = row["address"], row["sent"]
+        self.extra = json.loads(row["extra"] or "{}")   # whatever a platform wants kept between tries
+        self.home = engine.home
         self.lost = 0
+        self.moved = False
         self.world = engine.world
         self.clip = stored_path(engine.store.media, post["clip_sha"], post["clip_name"])
         self.when = post["when_at"]
@@ -39,7 +43,13 @@ class Job:
         return self._engine.store.setting(f"pretend:{self.platform}", default)
 
     def save(self, **values):
+        """address, sent (how far it got) and extra (a dict) are kept in the database."""
+        if "extra" in values:
+            self.extra = values["extra"]
+            values["extra"] = json.dumps(values["extra"])
         self._engine.store.update_send(self.post_id, self.platform, **values)
+        if values.get("sent", 0) > self.sent:
+            self.moved = True
         self.address, self.sent = values.get("address", self.address), values.get("sent", self.sent)
 
     def progress(self, percent):
@@ -52,9 +62,11 @@ class Job:
 
 
 class Engine:
-    def __init__(self, folder, mode="pretend", world=None, step_delay=0.15, retry_delay=1.0):
-        self.mode, self.step_delay, self.retry_delay = mode, step_delay, retry_delay
+    def __init__(self, folder, mode="pretend", world=None, step_delay=0.15, retry_delay=1.0, port=8137):
+        self.mode, self.step_delay, self.retry_delay, self.port = mode, step_delay, retry_delay, port
         self.store = Store(folder)
+        self.home = self.store.folder
+        self.states = {}   # one-time values for the way back from a platform's sign-in page
         self.world = world or (self.store.folder.parent / "pretend-world")
         self.stopping = threading.Event()
         self._lock = threading.Lock()
@@ -62,10 +74,10 @@ class Engine:
 
     # ----- platforms -----
     def platforms(self):
-        return platforms.all(self.mode)
+        return platforms.all(self.mode, self.home)
 
     def platform(self, platform_id):
-        return platforms.get(platform_id, self.mode)
+        return platforms.get(platform_id, self.mode, self.home)
 
     def info(self):
         """For the settings page and the draft form."""
@@ -80,6 +92,37 @@ class Engine:
         if p is None or not p.pretend or behaviour not in BEHAVIOURS:
             raise Problem("That setting is not known.")
         self.store.set_setting(f"pretend:{platform_id}", behaviour)
+
+    # ----- connecting to a platform -----
+    STATE_LIFE = 15 * 60
+
+    def _connect(self, platform_id):
+        p = self.platform(platform_id)
+        if p is None or p.pretend:
+            raise Problem("That platform is not known.")
+        return p, SimpleNamespace(home=self.home, port=self.port)
+
+    def connect_start(self, platform_id):
+        """The platform's page to open. Remembers a one-time value for the way back."""
+        p, ctx = self._connect(platform_id)
+        page, started = p.connect_start(ctx)
+        with self._lock:
+            self.states = {k: v for k, v in self.states.items() if time.time() - v[2] < self.STATE_LIFE}
+            self.states[started["state"]] = (platform_id, started, time.time())
+        return page
+
+    def connect_back(self, platform_id, args):
+        """Only a value that this running program made a short while ago is accepted, and only once."""
+        with self._lock:
+            found = self.states.pop(args.get("state", ""), None)
+        if not found or found[0] != platform_id or time.time() - found[2] > self.STATE_LIFE:
+            raise PermissionError
+        p, ctx = self._connect(platform_id)
+        return p.connect_back(ctx, found[1], args)
+
+    def connect_end(self, platform_id):
+        p, ctx = self._connect(platform_id)
+        return p.connect_end(ctx)
 
     # ----- the draft -----
     def _clip(self, sha, name, size):
@@ -203,13 +246,13 @@ class Engine:
                 try:
                     link = platform.send(job)
                 except Lost:
-                    lost += 1
+                    lost = 1 if job.moved else lost + 1
                     if lost > TRIES:
                         self.store.update_send(post_id, platform_id, state="stopped",
                                                message="The connection was lost. Try again: it goes on where it stopped.")
                         return
                     self.store.update_send(post_id, platform_id, message="The connection was lost. Trying again.")
-                    if self.stopping.wait(self.retry_delay):
+                    if self.stopping.wait(self.retry_delay * 2 ** min(lost - 1, 6)):
                         return
                     continue
                 except Unsure:
