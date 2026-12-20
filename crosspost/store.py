@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS draft (
     id INTEGER PRIMARY KEY CHECK (id = 1), token TEXT NOT NULL,
     clip_sha TEXT, clip_name TEXT, clip_size INTEGER,
-    title TEXT NOT NULL DEFAULT '', caption TEXT NOT NULL DEFAULT '', when_at TEXT,
+    title TEXT NOT NULL DEFAULT '', caption TEXT NOT NULL DEFAULT '', when_at TEXT, later INTEGER NOT NULL DEFAULT 0,
     platforms TEXT NOT NULL DEFAULT '{}');
 CREATE TABLE IF NOT EXISTS posts (
     id INTEGER PRIMARY KEY AUTOINCREMENT, token TEXT NOT NULL UNIQUE,
@@ -39,6 +39,8 @@ class Store:
         try:
             with con:
                 con.executescript(SCHEMA)
+                if "later" not in [r["name"] for r in con.execute("PRAGMA table_info(draft)")]:
+                    con.execute("ALTER TABLE draft ADD COLUMN later INTEGER NOT NULL DEFAULT 0")
                 if "attempt" not in [r["name"] for r in con.execute("PRAGMA table_info(sends)")]:
                     con.execute("ALTER TABLE sends ADD COLUMN attempt INTEGER NOT NULL DEFAULT 0")
                 if "extra" not in [r["name"] for r in con.execute("PRAGMA table_info(sends)")]:

@@ -18,7 +18,7 @@ from flask import Flask, g, Response, abort, current_app, jsonify, redirect, req
 
 from . import engine as engine_module
 from . import pieces, previews
-from .engine import Engine
+from .engine import _ANY, Changed, Engine
 from .media import looks_like_video, store_upload, stored_path
 from .platforms import Problem
 
@@ -80,7 +80,7 @@ def create_app(data, port=PORT, mode="pretend", step_delay=0.15, retry_delay=1.0
     def for_templates():
         return {"form_key": lambda: app.config["FORM_KEY"], "pretend": engine.mode == "pretend",
                 "platforms": engine.info,
-                "media_notice": engine.media_notice}
+                "media_notice": engine.media_notice, "notice": engine.notice}
 
     @app.errorhandler(Exception)
     def broke(e):
@@ -115,22 +115,49 @@ def create_app(data, port=PORT, mode="pretend", step_delay=0.15, retry_delay=1.0
     def save_draft():
         token = open_draft()
         body = request.get_json(silent=True) or {}
-        fields = {k: body[k] for k in ("title", "caption", "when", "platforms") if k in body}
+        fields = {k: body[k] for k in ("title", "caption", "when", "platforms", "later") if k in body}
         if not engine.change_draft(token, **fields):
             abort(409)
         return engine.draft()
 
+    def page_fields():
+        """What the page shows, from a JSON body or a form. Only what was sent."""
+        body = request.get_json(silent=True) if request.is_json else None
+        src = body if isinstance(body, dict) else request.form
+        out = {}
+        for k in ("title", "caption", "when"):
+            if k in src:
+                out[k] = src[k]
+        if "later" in src:
+            out["later"] = str(src["later"]).lower() in ("1", "true", "on", "yes")
+        if "platforms" in src:
+            value = src["platforms"]
+            if isinstance(value, str):
+                try:
+                    value = json.loads(value or "{}")
+                except ValueError:
+                    value = {}
+            out["platforms"] = value if isinstance(value, dict) else {}
+        return out, (src["clip"] if "clip" in src else _ANY)
+
     @app.post("/post")
     def post_it():
-        token = request.form.get("draft") or (request.get_json(silent=True) or {}).get("draft")
+        src = request.get_json(silent=True) if request.is_json else None
+        src = src if isinstance(src, dict) else request.form
+        token = src.get("draft")
         if not token:   # a page that doesn't say which draft it shows posts nothing
             abort(400)
+        fields, clip = page_fields()
+        wants_json = request.is_json or request.headers.get("Accept", "").startswith("application/json")
         try:
-            post_id = engine.post_draft(token)
+            post_id = engine.post_draft(token, fields, clip)
+        except Changed:
+            return jsonify(changed=True), 409
         except Problem as p:
-            if request.is_json or request.headers.get("Accept", "").startswith("application/json"):
+            if wants_json:
                 return jsonify(problem=str(p)), 400
-            return redirect("/?problem=" + quote(str(p)), 303)
+            engine.set_notice("problem", str(p))
+            return redirect("/", 303)
         return redirect(f"/post/{post_id}", 303)
 
     @app.get("/post/<int:post_id>/state")
@@ -232,7 +259,8 @@ def create_app(data, port=PORT, mode="pretend", step_delay=0.15, retry_delay=1.0
             try:
                 return redirect(engine.connect_start(platform), 303)
             except Problem as p:
-                return redirect("/settings?problem=" + quote(str(p)), 303)
+                engine.set_notice("problem", str(p))
+                return redirect("/settings", 303)
 
         @app.get("/connection/<platform>/back")
         def connection_back(platform):
@@ -242,16 +270,22 @@ def create_app(data, port=PORT, mode="pretend", step_delay=0.15, retry_delay=1.0
             except PermissionError:
                 abort(403)
             except Problem as p:
-                return redirect("/settings?problem=" + quote(str(p)), 303)
-            return redirect("/settings?connected=" + quote(name), 303)
+                engine.set_notice("problem", str(p))
+                return redirect("/settings", 303)
+            engine.set_notice("ok", f"{name} is connected.")
+            return redirect("/settings", 303)
 
         @app.post("/connection/<platform>/end")
         def connection_end(platform):
             try:
                 told = engine.connect_end(platform)
             except Problem as p:
-                return redirect("/settings?problem=" + quote(str(p)), 303)
-            return redirect("/settings" + ("" if told else "?not_told=1"), 303)
+                engine.set_notice("problem", str(p))
+                return redirect("/settings", 303)
+            if not told:
+                engine.set_notice("not_told", "The connection was removed here, but Google could not be told. "
+                                  "End the access at Google yourself.")
+            return redirect("/settings", 303)
 
     try:
         from . import pages

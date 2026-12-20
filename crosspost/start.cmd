@@ -1,27 +1,39 @@
 @echo off
 rem Starts Crosspost and opens it in the browser. A second start just opens the running one.
 rem It looks for a Python that has what the program needs, and installs nothing by itself.
-setlocal
+rem No parenthesised blocks here: a bracket in a path, as in "Program Files (x86)", would break them.
+setlocal EnableExtensions
 cd /d "%~dp0.."
 set "NEEDS=import flask, cryptography"
 set "PY="
-if defined CROSSPOST_PYTHON (
-    "%CROSSPOST_PYTHON%" -c "%NEEDS%" >nul 2>&1 && set "PY="%CROSSPOST_PYTHON%""
-)
-if not defined PY if exist ".venv\Scripts\python.exe" (
-    ".venv\Scripts\python.exe" -c "%NEEDS%" >nul 2>&1 && set "PY=".venv\Scripts\python.exe""
-)
-if not defined PY (
-    py -3 -c "%NEEDS%" >nul 2>&1 && set "PY=py -3"
-)
-if not defined PY (
-    python -c "%NEEDS%" >nul 2>&1 && set "PY=python"
-)
-if not defined PY (
-    echo Crosspost needs Python 3 with Flask and cryptography, and no Python on this computer has them.
-    echo Install them with: python -m pip install -r requirements.txt
-    pause
-    exit /b 1
-)
-%PY% -m crosspost %*
+set "PYARGS="
+if not defined CROSSPOST_PYTHON goto venv
+"%CROSSPOST_PYTHON%" -c "%NEEDS%" >nul 2>&1
+if errorlevel 1 goto venv
+set "PY=%CROSSPOST_PYTHON%"
+goto run
+:venv
+if not exist ".venv\Scripts\python.exe" goto launcher
+".venv\Scripts\python.exe" -c "%NEEDS%" >nul 2>&1
+if errorlevel 1 goto launcher
+set "PY=%CD%\.venv\Scripts\python.exe"
+goto run
+:launcher
+py -3 -c "%NEEDS%" >nul 2>&1
+if errorlevel 1 goto plain
+set "PY=py"
+set "PYARGS=-3"
+goto run
+:plain
+python -c "%NEEDS%" >nul 2>&1
+if errorlevel 1 goto none
+set "PY=python"
+goto run
+:none
+echo Crosspost needs Python 3 with Flask and cryptography, and no Python on this computer has them.
+echo Install them with: python -m pip install -r requirements.txt
+pause
+exit /b 1
+:run
+"%PY%" %PYARGS% -m crosspost %*
 if errorlevel 1 pause

@@ -27,8 +27,11 @@ class Connecting(RealBase):
     def test_not_set_up_says_so_and_the_rest_works(self):                  # D1
         (self.home / "google-client.json").unlink()
         r = self.post("/connection/youtube/start")
-        self.assertIn("/settings?problem=", r.headers["Location"])
-        self.assertIn("isn%27t%20set%20up", r.headers["Location"])
+        self.assertEqual(r.headers["Location"], "/settings")
+        note = self.engine.notice()
+        self.assertEqual(note["kind"], "problem")
+        self.assertIn("isn't set up", note["text"])
+        self.assertIsNone(self.engine.notice())                             # shown once
         info = {p["id"]: p for p in self.engine.info()}
         self.assertFalse(info["youtube"]["connection"]["connected"])
         self.assertIn("Not set up", info["youtube"]["connection"]["message"])
@@ -37,7 +40,8 @@ class Connecting(RealBase):
 
     def test_a_web_key_is_not_a_desktop_key(self):                         # D1
         (self.home / "google-client.json").write_text(json.dumps({"web": KEY["installed"]}))
-        self.assertIn("problem=", self.post("/connection/youtube/start").headers["Location"])
+        self.post("/connection/youtube/start")
+        self.assertEqual(self.engine.notice()["kind"], "problem")
 
     def test_google_page_is_desktop_with_pkce_and_our_port(self):          # D1
         page = self.begin()
@@ -54,7 +58,8 @@ class Connecting(RealBase):
     def test_way_back_connects_with_the_matching_verifier(self):           # D1, addition C
         page = self.begin()
         r = self.come_back(page)
-        self.assertIn("/settings?connected=My%20channel", r.headers["Location"])
+        self.assertEqual(r.headers["Location"], "/settings")
+        self.assertEqual(self.engine.notice(), {"kind": "ok", "text": "My channel is connected."})
         form = self.google.forms[0]
         challenge = dict(urllib.parse.parse_qsl(page.query))["code_challenge"]
         import base64
@@ -85,7 +90,7 @@ class Connecting(RealBase):
 
     def test_not_given_or_half_given_permission(self):                     # D1
         r = self.come_back(self.begin(), error="access_denied")
-        self.assertIn("permission%20was%20not%20given", r.headers["Location"])
+        self.assertIn("permission was not given", self.engine.notice()["text"])
         self.assertFalse(self.engine.info()[0]["connection"]["connected"])
 
     def test_no_refresh_token_is_not_connected(self):
@@ -97,7 +102,7 @@ class Connecting(RealBase):
             return status, h, a
         with mock.patch.object(youtube, "google", no_refresh):
             r = self.come_back(self.begin())
-        self.assertIn("one%20hour%20only", r.headers["Location"])
+        self.assertIn("one hour only", self.engine.notice()["text"])
         self.assertFalse(self.engine.info()[0]["connection"]["connected"])
 
     def test_saved_connection_is_encrypted(self):                          # D3
@@ -122,7 +127,8 @@ class Connecting(RealBase):
         self.come_back(self.begin())
         self.google.trouble[len(self.google.log)] = "lost before"
         r = self.post("/connection/youtube/end")
-        self.assertIn("not_told=1", r.headers["Location"])
+        self.assertEqual(r.headers["Location"], "/settings")
+        self.assertEqual(self.engine.notice()["kind"], "not_told")
         self.assertFalse((self.home / "connection.json").exists())          # gone here anyway
 
     def test_changes_need_the_form_key(self):
@@ -204,7 +210,7 @@ class Posting(RealBase):
 
     def test_schedule_chosen_as_public_still_goes_up_private(self):        # D5
         self.upload()
-        self.post("/draft", json_={"draft": self.draft_id(), "title": "T", "when": later(3),
+        self.post("/draft", json_={"draft": self.draft_id(), "title": "T", "when": later(3), "later": True,
                                    "platforms": {"youtube": {"privacy": "public"}}})
         self.engine.post_draft()
         self.settle()

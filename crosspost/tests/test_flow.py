@@ -5,7 +5,7 @@ from pathlib import Path
 
 from crosspost import platforms
 from crosspost.platforms import pretend
-from .helpers import Base
+from .helpers import Base, future
 
 
 class Flow(Base):
@@ -164,14 +164,14 @@ class Flow(Base):
     def test_problems_before_posting(self):
         r = self.post("/post", {"draft": self.draft_id()}, headers={"Accept": "application/json"})
         self.assertEqual(r.status_code, 400)
-        self.ready(platforms=("second-pretend",), when="2030-01-01T10:00:00+00:00")
+        self.ready(platforms=("second-pretend",), when=future())
         r = self.post("/post", {"draft": self.draft_id()}, headers={"Accept": "application/json"})
         self.assertEqual(r.status_code, 400)
         self.assertIn("can't post at a chosen time", r.get_json()["problem"])
         self.assertEqual(self.engine.history(), [])
 
     def test_schedule_ends_scheduled(self):
-        self.ready(platforms=("youtube-pretend",), when="2030-01-01T10:00:00+00:00")
+        self.ready(platforms=("youtube-pretend",), when=future())
         post_id = self.engine.post_draft()
         self.settle()
         self.assertEqual(self.states(post_id), {"youtube-pretend": "scheduled"})
