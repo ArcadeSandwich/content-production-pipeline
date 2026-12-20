@@ -56,14 +56,18 @@ class Gate:
                 self._c.notify_all()
 
 
+UNSURE_TEXT = ("The answer was lost at the very end, so the video may be posted already. "
+               "Look at the platform before you send it again.")
+
+
 class Cancelled(Exception):
     """The program is closing or everything is being deleted."""
 
 
 class Job:
     """What a platform gets for one send. It reports through this and never touches the database."""
-    def __init__(self, engine, row, post, options):
-        self._engine, self.post_id, self.platform = engine, row["post_id"], row["platform"]
+    def __init__(self, engine, row, post, options, gen):
+        self._engine, self.post_id, self.platform, self.gen = engine, row["post_id"], row["platform"], gen
         self.options, self.post = options, post
         self.address, self.sent = row["address"], row["sent"]
         self.extra = json.loads(row["extra"] or "{}")   # whatever a platform wants kept between tries
@@ -82,17 +86,17 @@ class Job:
         if "extra" in values:
             self.extra = values["extra"]
             values["extra"] = json.dumps(values["extra"])
-        self._engine.store.update_send(self.post_id, self.platform, **values)
+        self._engine._write(self.gen, self.post_id, self.platform, **values)
         if values.get("sent", 0) > self.sent:
             self.moved = True
         self.address, self.sent = values.get("address", self.address), values.get("sent", self.sent)
 
     def progress(self, percent):
-        self._engine.store.update_send(self.post_id, self.platform, percent=min(99, percent))
+        self._engine._write(self.gen, self.post_id, self.platform, percent=min(99, percent))
 
     def step(self):
         """Call between pieces: waits a little (pretend) and stops when asked."""
-        if self._engine.stopping.wait(self._engine.step_delay):
+        if self._engine.stopping.wait(self._engine.step_delay) or self.gen != self._engine.generation:
             raise Cancelled
 
 
@@ -102,6 +106,8 @@ class Engine:
         self.store = Store(folder)
         self.home = self.store.folder
         self.gate = Gate()
+        self.generation = 0   # a send of an older generation never writes again
+        self._wlock = threading.Lock()
         self.states = {}   # one-time values for the way back from a platform's sign-in page
         self.world = world or (self.store.folder.parent / "pretend-world")
         self.stopping = threading.Event()
@@ -141,6 +147,7 @@ class Engine:
 
     # ----- connecting to a platform -----
     STATE_LIFE = 15 * 60
+    STOP_WAIT = 10   # seconds a send may take to notice that it was told to stop
 
     def _connect(self, platform_id):
         p = self.platform(platform_id)
@@ -272,76 +279,85 @@ class Engine:
             self.platform(pid).check(post, options, clip, d["when_at"])
 
     # ----- sending -----
+    def _write(self, gen, post_id, platform_id, **values):
+        """The one place where a send writes. A send of a generation that has ended never writes again."""
+        with self._wlock:
+            if gen != self.generation:
+                raise Cancelled
+            return self.store.update_send(post_id, platform_id, **values)
+
     def _start(self, post_id, platform_id):
         key = (post_id, platform_id)
         with self._lock:
             if key in self._running or self.stopping.is_set():
                 return
-            t = self._running[key] = threading.Thread(target=self._run, args=key, name="send", daemon=True)
+            t = self._running[key] = threading.Thread(target=self._run, args=(*key, self.generation),
+                                                      name="send", daemon=True)
         t.start()
 
-    def _run(self, post_id, platform_id):
+    def _run(self, post_id, platform_id, gen):
         try:
-            lost = 0
-            while not self.stopping.is_set():
-                row = self.store.send(post_id, platform_id)
-                platform = self.platform(platform_id)
-                if row is None or row["state"] != "sending":
-                    return
-                if platform is None:   # a platform of the other mode is never used
-                    self.store.update_send(post_id, platform_id, state="stopped",
-                                           message="This platform is not available in this mode.")
-                    return
-                post = self.store.query("SELECT * FROM posts WHERE id = ?", (post_id,))[0]
-                job = Job(self, row, post, json.loads(row["options"]))
-                job.lost = lost
-                try:
-                    link = platform.send(job)
-                except Lost:
-                    lost = 1 if job.moved else lost + 1
-                    if lost > TRIES:
-                        if self._reached_the_end(post_id, platform_id):
-                            self._unsure(post_id, platform_id)
-                        else:
-                            self.store.update_send(post_id, platform_id, state="stopped",
-                                                   message="The connection was lost. Try again: it goes on where it stopped.")
-                        return
-                    self.store.update_send(post_id, platform_id, message="The connection was lost. Trying again.")
-                    if self.stopping.wait(self.retry_delay * 2 ** min(lost - 1, 6)):
-                        return
-                    continue
-                except Unsure:
-                    self._unsure(post_id, platform_id)
-                    return
-                except Problem as problem:
-                    if self._reached_the_end(post_id, platform_id):   # a video may exist: never "stopped"
-                        self._unsure(post_id, platform_id)
-                    else:
-                        self.store.update_send(post_id, platform_id, state="stopped", message=str(problem))
-                    return
-                except Cancelled:
-                    return
-                except Exception as e:   # only the kind: its text could hold something private
-                    current_app_logger().error("Sending stopped: %s", type(e).__name__)
-                    self.store.update_send(post_id, platform_id, state="stopped",
-                                           message="Something went wrong in this program. Try again.")
-                    return
-                self.store.update_send(post_id, platform_id, state="scheduled" if post["when_at"] else "done",
-                                       percent=100, message="", link=link)
-                return
+            self._send_loop(post_id, platform_id, gen)
+        except Cancelled:
+            pass   # told to stop: nothing more is written
         finally:
             with self._lock:
-                self._running.pop((post_id, platform_id), None)
+                if self._running.get((post_id, platform_id)) is threading.current_thread():
+                    del self._running[(post_id, platform_id)]
+
+    def _end_badly(self, gen, post_id, platform_id, message):
+        """One rule in one place: after the last piece, nothing but a clear yes gives anything else than unsure."""
+        if self._reached_the_end(post_id, platform_id):
+            self._write(gen, post_id, platform_id, state="unsure", message=UNSURE_TEXT)
+        else:
+            self._write(gen, post_id, platform_id, state="stopped", message=message)
+
+    def _send_loop(self, post_id, platform_id, gen):
+        lost = 0
+        while not self.stopping.is_set() and gen == self.generation:
+            row = self.store.send(post_id, platform_id)
+            platform = self.platform(platform_id)
+            if row is None or row["state"] != "sending":
+                return
+            if platform is None:   # a platform of the other mode is never used
+                self._write(gen, post_id, platform_id, state="stopped",
+                            message="This platform is not available in this mode.")
+                return
+            post = self.store.query("SELECT * FROM posts WHERE id = ?", (post_id,))[0]
+            job = Job(self, row, post, json.loads(row["options"]), gen)
+            job.lost = lost
+            try:
+                link = platform.send(job)
+            except Lost:
+                lost = 1 if job.moved else lost + 1
+                if lost > TRIES:
+                    self._end_badly(gen, post_id, platform_id,
+                                    "The connection was lost. Try again: it goes on where it stopped.")
+                    return
+                self._write(gen, post_id, platform_id, message="The connection was lost. Trying again.")
+                if self.stopping.wait(self.retry_delay * 2 ** min(lost - 1, 6)):
+                    return
+                continue
+            except Unsure:
+                self._write(gen, post_id, platform_id, state="unsure", message=UNSURE_TEXT)
+                return
+            except Problem as problem:
+                self._end_badly(gen, post_id, platform_id, str(problem))
+                return
+            except Cancelled:
+                return
+            except Exception as e:   # only the kind: its text could hold something private
+                current_app_logger().error("Sending stopped: %s", type(e).__name__)
+                self._end_badly(gen, post_id, platform_id, "Something went wrong in this program. Try again.")
+                return
+            self._write(gen, post_id, platform_id, state="scheduled" if post["when_at"] else "done",
+                        percent=100, message="", link=link)
+            return
 
     def _reached_the_end(self, post_id, platform_id):
         """The last piece was sent (the platform says so in extra): a video may exist already."""
         row = self.store.send(post_id, platform_id)
         return bool(row and json.loads(row["extra"] or "{}").get("finishing"))
-
-    def _unsure(self, post_id, platform_id):
-        self.store.update_send(post_id, platform_id, state="unsure", message=(
-            "The answer was lost at the very end, so the video may be posted already. "
-            "Look at the platform before you send it again."))
 
     def resume(self):
         """After a restart: only uploads that were on their way go on."""
@@ -387,26 +403,35 @@ class Engine:
         return False
 
     def stop_all(self):
-        """Stops every upload (they stay as they are and go on after a restart)."""
+        """Stops every upload (they stay as they are and go on after a restart). Returns the ones that did not stop."""
         self.stopping.set()
+        for p in self.platforms():
+            p.cancel()   # cut the connection instead of waiting for a long piece
         with self._lock:
             threads = list(self._running.values())
         for t in threads:
-            t.join(10)
+            t.join(self.STOP_WAIT)
+        return [t for t in threads if t.is_alive()]
 
     def start_again(self):
         self.stopping.clear()
 
     def delete_everything(self):
         """History, connections and the program's copies of the videos. Everything that writes stops first,
-        and nothing starts while this runs. Returns the words for what could not be deleted ([] = all gone).
+        and nothing starts while this runs. Returns (words for what could not be deleted, [] = all gone;
+        whether a video may have been posted because its last piece was on its way).
         The originals and videos already posted are not ours to delete; the pretend side stays."""
         import shutil
         root = self.store.folder.parent
         with self.gate.exclusive():
-            self.stop_all()
+            maybe = any(json.loads(r["extra"] or "{}").get("finishing")
+                        for r in self.store.query("SELECT extra FROM sends WHERE state = 'sending'"))
+            with self._wlock:
+                self.generation += 1   # every running send is now of an ended generation: it never writes again
+            alive = self.stop_all()
             previews.halt()
             try:
+                self.store.remember_numbers()
                 for _ in range(3):
                     for name in ("pretend", "real"):
                         shutil.rmtree(root / name, ignore_errors=True)
@@ -414,9 +439,11 @@ class Engine:
                         break
                     time.sleep(0.2)
                 left = self._left(root)
-                if not left:
+                if not (root / self.mode / "app.db").exists():
                     self.store = Store(root / self.mode)   # an empty start for the next post
-                return left
+                if alive:
+                    left.append("an upload that is still stopping")
+                return left, maybe
             finally:
                 previews.go()
                 self.start_again()

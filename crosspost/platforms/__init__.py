@@ -50,6 +50,9 @@ class Platform:
         """Forget the connection here and withdraw it at the platform. False = the platform was not told."""
         raise Problem("This platform needs no connection.")
 
+    def cancel(self):
+        """The program is closing or deleting: cut any connection that waits for an answer."""
+
     def defaults(self):
         return {o["name"]: o.get("default", False if o["kind"] == "check" else "") for o in self.options}
 

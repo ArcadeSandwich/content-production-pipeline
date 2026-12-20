@@ -1,0 +1,378 @@
+"""X6: a send that was told to stop never writes again; the end of an upload; and the guards that stayed green."""
+import http.server
+import json
+import logging
+import threading
+import time
+import urllib.parse
+from unittest import mock
+
+from crosspost import platforms
+from crosspost.platforms import Lost, Platform, Problem, pretend, youtube
+from .helpers import Base
+from .real_helpers import REFRESH, PretendGoogle, RealBase
+
+
+class Stuck(pretend.Pretend):
+    """A pretend platform whose piece takes "300 seconds" and ignores being told to stop."""
+    id, label = "stuck-pretend", "Stuck (pretend)"
+    started, release, wrote = threading.Event(), threading.Event(), []
+
+    def send(self, job):
+        job.save(address="a", sent=1)
+        Stuck.started.set()
+        Stuck.release.wait(20)
+        try:
+            job.save(sent=5)               # a late write of a send that was told to stop
+            job.progress(50)
+            Stuck.wrote.append("wrote")
+        except Exception:
+            Stuck.wrote.append("stopped")
+            raise
+        return "https://pretend.invalid/OLD"
+
+
+class GenerationEnded(Base):
+    def setUp(self):
+        Stuck.started, Stuck.release, Stuck.wrote = threading.Event(), threading.Event(), []
+        platforms.register(Stuck)
+        self.addCleanup(platforms.unregister, Stuck)
+        super().setUp()
+        self.engine.STOP_WAIT = 0.3
+        self.addCleanup(Stuck.release.set)
+
+    def test_a_send_that_was_told_to_stop_never_writes_again(self):        # X6.1
+        self.ready(platforms=("stuck-pretend",))
+        first = self.engine.post_draft()
+        self.assertTrue(Stuck.started.wait(5))
+        left, maybe = self.engine.delete_everything()
+        self.assertIn("an upload that is still stopping", left)             # it could not be waited for ...
+        self.ready(platforms=("youtube-pretend",))                          # ... and a new post is made
+        second = self.engine.post_draft()
+        self.settle_one(second)
+        Stuck.release.set()                                                 # the old send wakes up and tries to write
+        self.assertTrue(self.wait_for(lambda: Stuck.wrote))
+        time.sleep(0.2)
+        self.assertEqual(Stuck.wrote, ["stopped"])                          # it was refused at the one place
+        self.assertGreater(second, first)                                   # numbers are never used again
+        shown = self.engine.post(second)["platforms"]
+        self.assertEqual([(p["id"], p["state"]) for p in shown], [("youtube-pretend", "done")])
+        self.assertNotIn("OLD", shown[0]["link"])
+        self.assertEqual(len(self.engine.history()), 1)
+
+    def settle_one(self, post_id):
+        self.assertTrue(self.wait_for(lambda: self.engine.post(post_id)["platforms"][0]["state"] == "done"))
+
+    def test_post_numbers_are_never_used_again(self):                      # X6.1
+        self.ready(platforms=("youtube-pretend",))
+        a = self.engine.post_draft()
+        self.settle()
+        self.engine.delete_everything()
+        self.ready(platforms=("youtube-pretend",))
+        b = self.engine.post_draft()
+        self.settle()
+        self.assertEqual((a, b), (1, 2))
+        self.engine.delete_everything()
+        self.start()                                                        # even after the program was started again
+        self.ready(platforms=("youtube-pretend",))
+        self.assertEqual(self.engine.post_draft(), 3)
+
+
+class RealDelete(RealBase):
+    def test_cutting_the_connection_ends_a_waiting_piece(self):            # X6.1
+        class Silent(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                time.sleep(20)
+            log_message = lambda *a: None
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Silent)
+        server.daemon_threads = True
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        result = []
+        def ask():
+            try:
+                youtube.google.__wrapped__ if False else None
+                self._real_google("GET", f"http://127.0.0.1:{server.server_port}/", token="t")
+            except Lost:
+                result.append("lost")
+        t = threading.Thread(target=ask, daemon=True)
+        t.start()
+        time.sleep(0.5)
+        started = time.time()
+        youtube.cut_connections()
+        t.join(5)
+        self.assertEqual(result, ["lost"])
+        self.assertLess(time.time() - started, 3)
+
+    def test_delete_while_the_last_piece_is_on_its_way_says_so(self):      # X6.1
+        self.engine.STOP_WAIT = 0.3
+        gate, reached = threading.Event(), threading.Event()
+        original = self.google.answer
+        last = len(self.original.read_bytes()) // 20000
+        count = []
+        def answer(method, url, data, headers):
+            if method == "PUT" and not headers["Content-Range"].startswith("bytes */"):
+                count.append(1)
+                if len(count) == last + 1:
+                    reached.set()
+                    gate.wait(10)
+            return original(method, url, data, headers)
+        self.google.answer = answer
+        self.addCleanup(gate.set)
+        self.post_now()
+        self.assertTrue(reached.wait(10))
+        left, maybe = self.engine.delete_everything()
+        self.assertTrue(maybe)
+        gate.set()
+        time.sleep(0.3)
+        self.assertEqual(self.engine.history(), [])                         # the late answer wrote nothing
+
+    def test_the_page_gets_one_sentence_about_it(self):                    # X6.1
+        with mock.patch.object(type(self.engine), "delete_everything", lambda self: ([], True)):
+            r = self.post("/delete-everything", {"sure": "1"})
+        self.assertIn("maybe_posted=1", r.headers["Location"])
+
+
+class AfterTheLastPiece(RealBase):
+    def last_piece_lost_then(self, after):
+        """The last piece arrives, its answer is lost, and everything after that is what `after` says."""
+        original = self.google.answer
+        state = {"end": False}
+        def answer(method, url, data, headers):
+            if state["end"] and method == "PUT":
+                return after(method, url, data, headers)
+            status, h, a = original(method, url, data, headers)
+            if status == 200 and method == "PUT" and a.get("id"):
+                state["end"] = True
+                raise Lost("answer lost")
+            return status, h, a
+        self.google.answer = answer
+        return state
+
+    def unsure(self):
+        post_id = self.post_now()
+        self.settle()
+        row = self.engine.store.send(post_id, "youtube")
+        self.assertEqual(row["state"], "unsure")
+        self.assertTrue(row["address"])
+        self.assertEqual(len(self.google.videos), 1)
+        self.assertFalse(self.engine.again(post_id, "youtube"))
+
+    def test_the_internet_stays_away(self):                                # X6.2
+        def away(*a):
+            raise Lost("away")
+        self.last_piece_lost_then(away)
+        self.unsure()
+
+    def test_google_ended_the_connection(self):                            # X6.2
+        state = self.last_piece_lost_then(lambda *a: (200, {}, {}))
+        original = self.google.token_ok
+        class Flip:
+            pass
+        self.google.token_ok = False                                       # from the first refresh after the end
+        # the first token request (before sending) must still work: make it work until the end is reached
+        calls = self.google.__class__.__call__
+        def call(this, method, url, token=None, data=None, headers=None, form=None):
+            this.token_ok = not state["end"]
+            return calls(this, method, url, token, data, headers, form)
+        with mock.patch.object(PretendGoogle, "__call__", call):
+            self.unsure()
+
+    def test_401_twice(self):                                              # X6.2
+        self.last_piece_lost_then(lambda *a: (401, {}, {}))
+        self.unsure()
+
+    def test_something_breaks_inside(self):                                # X6.2
+        def broken(*a):
+            raise RuntimeError("private text")
+        self.last_piece_lost_then(broken)
+        self.unsure()
+
+    def test_only_a_clear_yes_gives_anything_else(self):                   # X6.2
+        orig = self.google.answer
+        self.last_piece_lost_then(lambda method, url, data, headers: orig(method, url, data, headers))
+        post_id = self.post_now()
+        self.settle()
+        self.assertEqual(self.states(post_id), {"youtube": "done"})
+
+    def test_a_damaged_saved_address_at_the_very_end_is_not_started_over(self):   # X6.6
+        self.engine.stopping.set()
+        self.ready(platforms=("youtube",))
+        post_id = self.engine.post_draft()
+        self.engine.store.update_send(post_id, "youtube", address="damaged", sent=1000, extra=json.dumps({"finishing": True}))
+        self.engine.stopping.clear()
+        self.start()
+        self.settle()
+        self.assertEqual(self.states(post_id), {"youtube": "unsure"})
+        self.assertEqual([r for r in self.google.log if r[0] == "POST" and "upload" in r[1]], [])
+
+    def test_a_damaged_saved_address_before_the_end_starts_over_once(self):     # X6.6
+        self.engine.stopping.set()
+        self.ready(platforms=("youtube",))
+        post_id = self.engine.post_draft()
+        self.engine.store.update_send(post_id, "youtube", address="damaged", sent=1000)
+        self.engine.stopping.clear()
+        self.start()
+        self.settle()
+        self.assertEqual((self.states(post_id), len(self.google.videos)), ({"youtube": "done"}, 1))
+
+
+class AddressNotKnown(RealBase):
+    def test_404_without_an_end_is_counted_like_a_lost_connection(self):   # X6.3
+        orig = self.google.answer
+        def unknown(method, url, data, headers):
+            if method == "PUT":
+                return 404, {}, {}
+            return orig(method, url, data, headers)
+        self.google.answer = unknown
+        post_id = self.post_now()
+        self.settle()
+        starts = [r for r in self.google.log if r[0] == "POST" and "upload" in r[1]]
+        self.assertLessEqual(len(starts), 9)                                # the same limit as a lost connection
+        self.assertEqual(self.states(post_id), {"youtube": "stopped"})
+
+
+class Disconnecting(RealBase):
+    def test_a_connection_that_cannot_be_opened_is_not_told_to_google(self):    # X6.4
+        (self.home / "connection.json").write_bytes(b"damaged")
+        r = self.post("/connection/youtube/end")
+        self.assertIn("not_told=1", r.headers["Location"])
+        self.assertFalse((self.home / "connection.json").exists())
+        self.assertEqual(self.google.revoked, [])
+
+    def test_without_a_connection_there_is_nothing_to_tell(self):
+        (self.home / "connection.json").unlink()
+        self.assertEqual(self.post("/connection/youtube/end").headers["Location"], "/settings")
+
+    def test_no_internet_on_the_way_back_is_a_sentence(self):              # X6.5
+        r = self.post("/connection/youtube/start")
+        state = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(r.headers["Location"]).query))["state"]
+        original = self.google.__class__.__call__
+        def away(this, method, url, *a, **k):
+            if url == youtube.TOKEN_URL:
+                raise Lost("away")
+            return original(this, method, url, *a, **k)
+        with mock.patch.object(PretendGoogle, "__call__", away):
+            r = self.get("/connection/youtube/back?state=" + state + "&code=c")
+        self.assertEqual(r.status_code, 303)
+        self.assertIn("/settings?problem=", r.headers["Location"])
+        self.assertIn("internet", urllib.parse.unquote(r.headers["Location"]))
+
+
+class Guards(RealBase):
+    connected = False
+
+    def start_sign_in(self):
+        r = self.post("/connection/youtube/start")
+        return dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(r.headers["Location"]).query))["state"]
+
+    def test_the_token_never_follows_a_redirect(self):                     # X6.6
+        got = []
+        class B(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                got.append(self.headers.get("Authorization"))
+                self.send_response(200); self.end_headers()
+            log_message = lambda *a: None
+        b = http.server.HTTPServer(("127.0.0.1", 0), B)
+        threading.Thread(target=b.serve_forever, daemon=True).start()
+        self.addCleanup(b.shutdown)
+        class A(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(302)
+                self.send_header("Location", f"http://127.0.0.1:{b.server_port}/x")
+                self.end_headers()
+            log_message = lambda *a: None
+        a = http.server.HTTPServer(("127.0.0.1", 0), A)
+        threading.Thread(target=a.serve_forever, daemon=True).start()
+        self.addCleanup(a.shutdown)
+        status, _, _ = self._real_google("GET", f"http://127.0.0.1:{a.server_port}/", token="secret-token")
+        self.assertEqual(status, 302)
+        self.assertEqual(got, [])                                           # the second address never heard of it
+
+    def test_the_upload_address_must_be_a_google_address(self):            # X6.6
+        for bad in ("https://evil.example/up", "http://www.googleapis.com/up", "https://evilgoogleapis.com/up",
+                    "https://www.googleapis.com.evil.test/up", "https://googleapis.com/up", ""):
+            self.google.log.clear()
+            self.google.uploads.clear()
+            orig = self.google.answer
+            def wrong(method, url, data, headers, bad=bad, orig=orig):
+                if method == "POST":
+                    return 200, {"Location": bad}, {}
+                return orig(method, url, data, headers)
+            self.google.answer = wrong
+            self.upload()
+            self.fill(platforms=("youtube",))
+            (self.home / "connection.json").exists() or youtube._save(self.home, {
+                "channel_id": "UC1", "channel": "c", "refresh_token": REFRESH, "ended": False})
+            post_id = self.engine.post_draft()
+            self.settle()
+            self.assertEqual([r for r in self.google.log if r[0] == "PUT" and "googleapis" not in r[1]
+                              or r[1] == bad and bad], [], bad)
+            self.assertEqual([r for r in self.google.log if r[0] == "PUT"], [], bad)
+            self.assertEqual(self.states(post_id), {"youtube": "stopped"}, bad)
+            self.google.answer = orig
+
+    def test_a_sign_in_value_of_another_platform_is_not_accepted(self):    # X6.6
+        called = []
+        class Other(Platform):
+            id, label, pretend = "other-real", "Other", False
+            def connect_back(self, connect, started, args):
+                called.append(1)
+                return "x"
+        platforms.register(Other)
+        self.addCleanup(platforms.unregister, Other)
+        state = self.start_sign_in()
+        r = self.get("/connection/other-real/back?state=" + state + "&code=c")
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(called, [])
+        self.assertEqual(self.google.forms, [])
+
+    def test_half_of_the_permissions_is_not_enough(self):                  # X6.6
+        original = self.google.__class__.__call__
+        def half(this, method, url, *a, **k):
+            status, h, ans = original(this, method, url, *a, **k)
+            if "scope" in ans:
+                ans["scope"] = youtube.SCOPES[0]
+            return status, h, ans
+        state = self.start_sign_in()
+        with mock.patch.object(PretendGoogle, "__call__", half):
+            r = self.get("/connection/youtube/back?state=" + state + "&code=c")
+        self.assertIn("both%20boxes", r.headers["Location"])
+        self.assertFalse(self.engine.info()[0]["connection"]["connected"])
+        self.assertFalse((self.home / "connection.json").exists())
+
+    def test_no_saved_connection_data_in_any_log(self):                    # X6.6
+        records = []
+        class Grab(logging.Handler):
+            def emit(self, r):
+                records.append(r.getMessage() + str(r.exc_info))
+        root, h, old = logging.getLogger(), Grab(level=1), logging.getLogger().level
+        root.addHandler(h)
+        root.setLevel(1)
+        self.addCleanup(root.removeHandler, h)
+        self.addCleanup(root.setLevel, old)
+        original = PretendGoogle.__call__
+        def refuse(this, method, url, *a, **k):   # Google refuses the first code
+            form = k.get("form") or {}
+            if form.get("grant_type") == "authorization_code" and not this.forms:
+                this.forms.append(form)
+                return 400, {}, {"error": "invalid_grant"}
+            return original(this, method, url, *a, **k)
+        with mock.patch.object(PretendGoogle, "__call__", refuse):
+            self.get("/connection/youtube/back?state=" + self.start_sign_in() + "&code=bad")
+        state = self.start_sign_in()
+        self.get("/connection/youtube/back?state=" + state + "&code=c")
+        self.google.trouble[2] = (401, {})
+        self.google.trouble[5] = (403, {"error": {"errors": [{"reason": "quotaExceeded"}]}})
+        post_id = self.post_now()
+        self.settle()
+        self.google.token_ok = False
+        self.engine.again(post_id, "youtube")
+        self.settle()
+        (self.home / "saved-connections.key").write_bytes(b"damaged")
+        youtube.saved(self.home)
+        self.post("/connection/youtube/end")
+        everything = "\n".join(records)
+        for secret in (REFRESH, "one-hour", "My channel", "UC1", "test-secret", "googleapis.com/upload", "code=bad", "bad"):
+            self.assertNotIn(secret, everything)
+        self.assertTrue(records)                                            # something was logged: the check is real

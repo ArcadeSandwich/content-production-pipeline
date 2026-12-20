@@ -44,8 +44,35 @@ class Store:
                 if "extra" not in [r["name"] for r in con.execute("PRAGMA table_info(sends)")]:
                     con.execute("ALTER TABLE sends ADD COLUMN extra TEXT NOT NULL DEFAULT '{}'")
                 con.execute("INSERT OR IGNORE INTO draft (id, token) VALUES (1, ?)", (secrets.token_hex(8),))
+                floor = self.numbers_used()   # post numbers are never used again, also after deleting
+                if floor:
+                    row = con.execute("SELECT seq FROM sqlite_sequence WHERE name = 'posts'").fetchone()
+                    if row is None:
+                        con.execute("INSERT INTO sqlite_sequence (name, seq) VALUES ('posts', ?)", (floor,))
+                    elif row["seq"] < floor:
+                        con.execute("UPDATE sqlite_sequence SET seq = ? WHERE name = 'posts'", (floor,))
         finally:
             con.close()
+
+    @property
+    def _numbers_file(self):
+        return self.folder.parent / "post-numbers.json"
+
+    def numbers_used(self):
+        """The highest post number ever given in this data folder (kept outside the folders that get deleted)."""
+        try:
+            return int(json.loads(self._numbers_file.read_text())["highest"])
+        except (OSError, ValueError, KeyError, TypeError):
+            return 0
+
+    def remember_numbers(self):
+        """Call before deleting: writes down the highest post number so that it is never used again."""
+        rows = self.query("SELECT MAX(id) AS m FROM posts")
+        seq = self.query("SELECT seq FROM sqlite_sequence WHERE name = 'posts'")
+        highest = max(self.numbers_used(), rows[0]["m"] or 0, seq[0]["seq"] if seq else 0)
+        tmp = self._numbers_file.with_suffix(f".{secrets.token_hex(3)}.tmp")
+        tmp.write_text(json.dumps({"highest": highest}))
+        tmp.replace(self._numbers_file)
 
     def connect(self):
         con = sqlite3.connect(self.folder / "app.db", timeout=30, isolation_level=None)

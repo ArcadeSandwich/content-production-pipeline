@@ -83,6 +83,7 @@ class RealBase(Base):
     def setUp(self):
         self.google = self.__dict__.setdefault("google", PretendGoogle())
         self.now = time.time()
+        self._real_google = youtube.google
         for patch in (mock.patch.object(youtube, "google", self.google), mock.patch.object(youtube, "PIECE", 20000),
                       mock.patch.object(previews, "probe", lambda p: {"width": 1080, "height": 1920, "duration": 5}),
                       mock.patch.object(previews, "ffmpeg_path", lambda: None),

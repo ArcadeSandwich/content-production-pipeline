@@ -15,9 +15,11 @@ All contact with Google goes through google(). The tests replace it.
 """
 import base64
 import hashlib
+import http.client
 import json
 import logging
 import secrets
+import socket
 import threading
 import time
 import urllib.error
@@ -65,11 +67,79 @@ class _NoRedirects(urllib.request.HTTPRedirectHandler):
         return None   # never take the token to another address
 
 
-_opener = urllib.request.build_opener(_NoRedirects)
+_live = []   # connections that are open now, so they can be cut at once
+_live_lock = threading.Lock()
+
+
+def _remember(conn):
+    with _live_lock:
+        _live[:] = [c for c in _live if c.fileno() != -1]
+        _live.append(conn.sock)
+
+
+class _Plain(http.client.HTTPConnection):
+    def connect(self):
+        super().connect()
+        _remember(self)
+
+
+class _Secure(http.client.HTTPSConnection):
+    def connect(self):
+        super().connect()
+        _remember(self)
+
+
+class _PlainHandler(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        return self.do_open(_Plain, req)
+
+
+class _SecureHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(_Secure, req, context=self._context)
+
+
+_opener = urllib.request.build_opener(_NoRedirects, _PlainHandler, _SecureHandler)
+
+
+def cut_connections():
+    """Cuts every connection that waits for Google right now (a piece may take minutes to answer)."""
+    global _epoch
+    with _live_lock:
+        _epoch += 1
+        socks = list(_live)
+    for sock in socks:
+        try:
+            sock.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+
+
+_epoch = 0   # goes up when connections are cut; a request that began before gives up at once
 
 
 def google(method, url, token=None, data=None, headers=None, form=None):
-    """The one place that talks to Google. Returns (status, headers, answer). Raises Lost without an answer."""
+    """The one place that talks to Google. Returns (status, headers, answer). Raises Lost without an answer.
+    The request runs in its own thread, so cut_connections() ends the wait at once instead of after minutes."""
+    began, box = _epoch, {}
+
+    def work():
+        try:
+            box["done"] = _ask(method, url, token, data, headers, form)
+        except BaseException as e:   # handed to the one who waits
+            box["failed"] = e
+    worker = threading.Thread(target=work, name="google", daemon=True)
+    worker.start()
+    while worker.is_alive():
+        worker.join(0.1)
+        if _epoch != began:
+            raise Lost("cut")
+    if "failed" in box:
+        raise box["failed"]
+    return box["done"]
+
+
+def _ask(method, url, token, data, headers, form):
     if form is not None:
         data, headers = urllib.parse.urlencode(form).encode(), {**(headers or {}),
                                                                 "Content-Type": "application/x-www-form-urlencoded"}
@@ -226,6 +296,9 @@ class YouTube(Platform):
         {"name": "tags", "label": "Tags (separated by commas)", "kind": "text", "default": ""},
     )
 
+    def cancel(self):
+        cut_connections()
+
     # ----- connection -----
     def connection(self):
         if _key(self.home) is None:
@@ -260,6 +333,13 @@ class YouTube(Platform):
             raise Problem("YouTube was not connected, because permission was not given at Google."
                           if args["error"] == "access_denied" else "Google could not connect YouTube. Try again.")
         key = _need_key(connect.home)
+        try:
+            return self._back(connect, started, args, key)
+        except Lost:
+            raise Problem("Google could not be reached. Check the internet connection, then press Connect "
+                          "YouTube again.") from None
+
+    def _back(self, connect, started, args, key):
         status, _, answer = google("POST", TOKEN_URL, form={
             "grant_type": "authorization_code", "code": args.get("code", ""), "code_verifier": started["verifier"],
             "redirect_uri": started["address"], "client_id": key["client_id"], "client_secret": key["client_secret"]})
@@ -281,8 +361,11 @@ class YouTube(Platform):
         """Forget the connection here, then ask Google to end it. False = Google was not told."""
         with _lock:
             have = saved(connect.home)
+            there = connection_file(connect.home).exists()
             connection_file(connect.home).unlink(missing_ok=True)
-        if have is None or have.get("ended"):
+        if have is None:
+            return not there   # a saved connection that can't be opened can't be ended at Google from here
+        if have.get("ended"):
             return True
         try:
             status, _, answer = google("POST", REVOKE_URL, form={"token": have["refresh_token"]})
@@ -406,8 +489,8 @@ class YouTube(Platform):
                 elif status in (404, 410):   # YouTube no longer knows the address
                     if finishing:
                         raise Unsure("the address is gone at the very end")
-                    address, at, ask = None, 0, False
                     job.save(address=None, sent=0, extra={})
+                    raise Lost("the address is unknown")   # counted like a lost connection: same pause, same limit
                 elif status in (408, 429) or status >= 500:
                     raise Lost(str(status))
                 else:

@@ -218,8 +218,10 @@ def create_app(data, port=PORT, mode="pretend", step_delay=0.15, retry_delay=1.0
         if request.form.get("sure") != "1":
             abort(400)
         had_real = engine_module.has_real_connection_file()
-        left = engine.delete_everything()
+        left, maybe = engine.delete_everything()
         query = [("real", "1")] if had_real else []
+        if maybe:   # the last piece was on its way: the video may be posted
+            query.append(("maybe_posted", "1"))
         if left:   # not everything is gone: the page says what is left and offers to try again
             query.append(("left", ", ".join(left)))
         return redirect("/deleted" + ("?" + urlencode(query) if query else ""), 303)
