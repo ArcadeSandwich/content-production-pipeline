@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, form_field with context %}
+{% block title %}Settings{% endblock %}
+{% block body %}
+<div class="pagehead"><div>
+  <h1>Settings</h1>
+  <p class="sub">Everything here stays on this computer.</p>
+</div></div>
+
+{% if platforms|selectattr('pretend')|list %}
+<section class="card formsec" aria-labelledby="pretending-title">
+  <h2 id="pretending-title">{{ icon('clapperboard') }}Pretend platforms</h2>
+  <p class="sub">Choose what each one does with your next post, to see how Crosspost handles it.</p>
+  <ul class="results">
+    {% for p in platforms if p.pretend %}
+    <li><form method="post" action="/settings/pretend" class="row">
+      {{ form_field() }}<input type="hidden" name="platform" value="{{ p.id }}">
+      <label>{{ p.label }} <select name="behaviour">
+        {% for key, words in BEHAVIOURS.items() %}<option value="{{ key }}" {{ 'selected' if p.behaviour == key }}>{{ words }}</option>{% endfor %}</select></label>
+      <button class="outline">Save<span class="sr-only"> for {{ p.label }}</span></button>
+    </form></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<section class="card" aria-labelledby="connections-title">
+  <div class="cardhead"><h2 id="connections-title">{{ icon('link') }}Connections</h2></div>
+  <ul class="results">
+    {% for p in platforms %}
+    {% set c = p.connection %}
+    <li>
+      <div class="head"><h3>{{ p.label }}</h3>
+        <span class="badge">{{ 'Needs no connection' if not c else ('Connected' if c.connected else 'Not connected') }}</span></div>
+      {% if c %}
+      {% if c.name %}<p>{{ c.name }}</p>{% endif %}
+      {% if c.message %}<p class="muted">{{ c.message }}</p>{% endif %}
+      {% endif %}
+      {% if c and not p.pretend %}
+      <div class="actions">
+        {% if c.connected %}
+        <form method="post" action="/connection/{{ p.id }}/end" data-confirm="Disconnect {{ p.label }}?" data-confirm-text="Crosspost can't post there until you connect again. What is already posted stays there."
+              data-confirm-ok="Disconnect" data-confirm-danger>{{ form_field() }}<button class="sm danger-ghost">Disconnect<span class="sr-only"> {{ p.label }}</span></button></form>
+        {% else %}
+        <form method="post" action="/connection/{{ p.id }}/start">{{ form_field() }}<button class="sm">{{ icon('link') }}Connect<span class="sr-only"> {{ p.label }}</span></button></form>
+        {% endif %}
+      </div>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+
+<section class="card" aria-labelledby="delete-title">
+  <div class="cardhead"><h2 id="delete-title">{{ icon('trash') }}Delete everything</h2></div>
+  <p>This stops what is still being sent, and then deletes the history, the connections and Crosspost's own copies of your clips.</p>
+  <p class="muted">Your own video files stay, and so does everything that is already posted.</p>
+  <form method="post" action="/delete-everything" class="formfoot" data-confirm="Delete everything?" data-confirm-text="The history, the connections and Crosspost's copies of your clips are deleted. This can't be undone."
+        data-confirm-ok="Delete everything" data-confirm-danger>{{ form_field() }}<button class="danger">Delete everything</button></form>
+</section>
+{% endblock %}
