@@ -1,0 +1,519 @@
+"""The engine: the open draft, posting it, and sending to every platform in the background.
+
+The screens call the plain functions at the bottom (draft(), post(id), history() ...). They use
+the engine of the running app. Everything that matters is in the database, so a restart goes on
+with uploads that were on their way, and nothing else is ever sent by itself.
+"""
+import contextlib
+import json
+import secrets
+import threading
+import time
+from types import SimpleNamespace
+
+from flask import current_app
+
+from . import platforms, previews
+from .media import stored_path
+from .platforms import Lost, Problem, Unsure
+from .store import Store, now
+
+STATES = ("sending", "stopped", "unsure", "done", "scheduled")
+TRIES = 8   # lost connections in a row before it stops and asks the person
+
+
+class Gate:
+    """Many requests that write may run together; deleting everything runs alone. Deleting is not starved."""
+    def __init__(self):
+        self._c, self._readers, self._writer, self._waiting = threading.Condition(), 0, False, 0
+
+    @contextlib.contextmanager
+    def shared(self):
+        with self._c:
+            while self._writer or self._waiting:
+                self._c.wait()
+            self._readers += 1
+        try:
+            yield
+        finally:
+            with self._c:
+                self._readers -= 1
+                self._c.notify_all()
+
+    @contextlib.contextmanager
+    def exclusive(self):
+        with self._c:
+            self._waiting += 1
+            while self._writer or self._readers:
+                self._c.wait()
+            self._waiting -= 1
+            self._writer = True
+        try:
+            yield
+        finally:
+            with self._c:
+                self._writer = False
+                self._c.notify_all()
+
+
+UNSURE_TEXT = ("The answer was lost at the very end, so the video may be posted already. "
+               "Look at the platform before you send it again.")
+
+
+class Cancelled(Exception):
+    """The program is closing or everything is being deleted."""
+
+
+class Job:
+    """What a platform gets for one send. It reports through this and never touches the database."""
+    def __init__(self, engine, row, post, options, gen):
+        self._engine, self.post_id, self.platform, self.gen = engine, row["post_id"], row["platform"], gen
+        self.options, self.post = options, post
+        self.address, self.sent = row["address"], row["sent"]
+        self.extra = json.loads(row["extra"] or "{}")   # whatever a platform wants kept between tries
+        self.home = engine.home
+        self.lost = 0
+        self.moved = False
+        self.world = engine.world
+        self.clip = stored_path(engine.store.media, post["clip_sha"], post["clip_name"])
+        self.when = post["when_at"]
+
+    def setting(self, default=None):
+        return self._engine.store.setting(f"pretend:{self.platform}", default)
+
+    def save(self, **values):
+        """address, sent (how far it got) and extra (a dict) are kept in the database."""
+        if "extra" in values:
+            self.extra = values["extra"]
+            values["extra"] = json.dumps(values["extra"])
+        self._engine._write(self.gen, self.post_id, self.platform, **values)
+        if values.get("sent", 0) > self.sent:
+            self.moved = True
+        self.address, self.sent = values.get("address", self.address), values.get("sent", self.sent)
+
+    def progress(self, percent):
+        self._engine._write(self.gen, self.post_id, self.platform, percent=min(99, percent))
+
+    def step(self):
+        """Call between pieces: waits a little (pretend) and stops when asked."""
+        if self._engine.stopping.wait(self._engine.step_delay) or self.gen != self._engine.generation:
+            raise Cancelled
+
+
+class Engine:
+    def __init__(self, folder, mode="pretend", world=None, step_delay=0.15, retry_delay=1.0, port=8137):
+        self.mode, self.step_delay, self.retry_delay, self.port = mode, step_delay, retry_delay, port
+        self.store = Store(folder)
+        self.home = self.store.folder
+        self.gate = Gate()
+        self.generation = 0   # a send of an older generation never writes again
+        self._wlock = threading.Lock()
+        self.states = {}   # one-time values for the way back from a platform's sign-in page
+        self.world = world or (self.store.folder.parent / "pretend-world")
+        self.stopping = threading.Event()
+        self._lock = threading.Lock()
+        self._running = {}
+
+    # ----- platforms -----
+    def platforms(self):
+        return platforms.all(self.mode, self.home)
+
+    def platform(self, platform_id):
+        return platforms.get(platform_id, self.mode, self.home)
+
+    def info(self):
+        """For the settings page and the draft form."""
+        return [{"id": p.id, "label": p.label, "pretend": p.pretend, "options": list(p.options),
+                 "can_schedule": p.can_schedule, "connection": p.connection(),
+                 "behaviour": self.store.setting(f"pretend:{p.id}", "succeed") if p.pretend else None}
+                for p in self.platforms()]
+
+    def set_behaviour(self, platform_id, behaviour):
+        from .platforms.pretend import BEHAVIOURS
+        p = self.platform(platform_id)
+        if p is None or not p.pretend or behaviour not in BEHAVIOURS:
+            raise Problem("That setting is not known.")
+        self.store.set_setting(f"pretend:{platform_id}", behaviour)
+
+    def media_notice(self):
+        """One plain sentence when FFmpeg or FFprobe is missing, else None. The program posts without them."""
+        from .media import ffprobe_path
+        from .previews import ffmpeg_path
+        missing = [n for n, f in (("FFprobe", ffprobe_path), ("FFmpeg", ffmpeg_path)) if not f()]
+        if not missing:
+            return None
+        return (f"{' and '.join(missing)} {'is' if len(missing) == 1 else 'are'} not installed, so there is no picture, "
+                "length or size to show for the video. Posting works without them.")
+
+    # ----- connecting to a platform -----
+    STATE_LIFE = 15 * 60
+    STOP_WAIT = 10   # seconds a send may take to notice that it was told to stop
+
+    def _connect(self, platform_id):
+        p = self.platform(platform_id)
+        if p is None or p.pretend:
+            raise Problem("That platform is not known.")
+        return p, SimpleNamespace(home=self.home, port=self.port)
+
+    def connect_start(self, platform_id):
+        """The platform's page to open. Remembers a one-time value for the way back."""
+        p, ctx = self._connect(platform_id)
+        page, started = p.connect_start(ctx)
+        with self._lock:
+            self.states = {k: v for k, v in self.states.items() if time.time() - v[2] < self.STATE_LIFE}
+            self.states[started["state"]] = (platform_id, started, time.time())
+        return page
+
+    def connect_back(self, platform_id, args):
+        """Only a value that this running program made a short while ago is accepted, and only once."""
+        with self._lock:
+            found = self.states.pop(args.get("state", ""), None)
+        if not found or found[0] != platform_id or time.time() - found[2] > self.STATE_LIFE:
+            raise PermissionError
+        p, ctx = self._connect(platform_id)
+        return p.connect_back(ctx, found[1], args)
+
+    def connect_end(self, platform_id):
+        p, ctx = self._connect(platform_id)
+        return p.connect_end(ctx)
+
+    # ----- the draft -----
+    def _clip(self, sha, name, size):
+        if not sha:
+            return None
+        path = stored_path(self.store.media, sha, name)
+        info = previews.probe(path) or {}
+        state = previews.state(path)
+        return {"name": name, "size": size, "known": bool(info),   # without FFprobe: no length or shape
+                "seconds": round(info["duration"], 1) if info else None,
+                "width": info.get("width"), "height": info.get("height"),
+                "picture": f"/clip/{sha}/picture", "preview": f"/clip/{sha}/preview",
+                "picture_ready": self._ready(state, "picture"), "preview_ready": self._ready(state, "copy")}
+
+    @staticmethod
+    def _ready(state, what):
+        """True: it is there. False: it is being made, wait. None: there will be none (no FFmpeg, or it failed)."""
+        return True if state[what] else (False if state["working"] else None)
+
+    def draft(self):
+        d = self.store.query("SELECT * FROM draft WHERE id = 1")[0]
+        chosen = json.loads(d["platforms"])
+        return {"id": d["token"], "clip": self._clip(d["clip_sha"], d["clip_name"], d["clip_size"]),
+                "title": d["title"], "caption": d["caption"], "when": d["when_at"],
+                "platforms": {p.id: p.clean(chosen[p.id]) for p in self.platforms() if p.id in chosen}}
+
+    def post_of_draft(self, token):
+        """The post this draft became, or None."""
+        rows = self.store.query("SELECT id FROM posts WHERE token = ?", (token,))
+        return rows[0]["id"] if rows else None
+
+    def change_draft(self, token, **fields):
+        """Saves fields of the open draft. False when that draft is no longer the open one."""
+        keys = {"title": "title", "caption": "caption", "when": "when_at", "platforms": "platforms",
+                "clip_sha": "clip_sha", "clip_name": "clip_name", "clip_size": "clip_size"}
+        values = {}
+        for k, v in fields.items():
+            if k == "platforms":
+                v = json.dumps({p.id: p.clean(v.get(p.id)) for p in self.platforms() if isinstance(v, dict) and p.id in v})
+            elif k in ("title", "caption"):
+                v = str(v or "")[:5000]
+            elif k == "when":
+                v = str(v)[:40] if v else None
+            values[keys[k]] = v
+        if not values:
+            return True
+        sets = ", ".join(f"{k} = ?" for k in values)
+        return bool(self.store.execute(f"UPDATE draft SET {sets} WHERE id = 1 AND token = ?", (*values.values(), token)))
+
+    # ----- posting -----
+    def post_draft(self, token=None):
+        """Turns the open draft into one post, in one database step. Whoever comes second gets the same post."""
+        con = self.store.connect()
+        try:
+            con.execute("BEGIN IMMEDIATE")
+            try:
+                d = con.execute("SELECT * FROM draft WHERE id = 1").fetchone()
+                token = token or d["token"]
+                done = con.execute("SELECT id FROM posts WHERE token = ?", (token,)).fetchone()
+                if done:
+                    con.execute("COMMIT")
+                    return done["id"]
+                if token != d["token"]:
+                    raise Problem("This draft is not open any more.")
+                chosen = {p.id: p.clean(o) for p in self.platforms()
+                          for pid, o in json.loads(d["platforms"]).items() if pid == p.id}
+                self._validate(d, chosen)
+                cur = con.execute(
+                    "INSERT INTO posts (token, title, caption, clip_sha, clip_name, clip_size, when_at, created) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    (token, d["title"].strip(), d["caption"], d["clip_sha"], d["clip_name"], d["clip_size"],
+                     d["when_at"], now()))
+                post_id = cur.lastrowid
+                for pid, options in chosen.items():
+                    con.execute("INSERT INTO sends (post_id, platform, state, options, updated) "
+                                "VALUES (?, ?, 'sending', ?, ?)", (post_id, pid, json.dumps(options), now()))
+                con.execute("UPDATE draft SET token = ?, clip_sha = NULL, clip_name = NULL, clip_size = NULL, "
+                            "title = '', caption = '', when_at = NULL, platforms = '{}' WHERE id = 1",
+                            (secrets.token_hex(8),))
+                con.execute("COMMIT")
+            except BaseException:
+                if con.in_transaction:
+                    con.execute("ROLLBACK")
+                raise
+        finally:
+            con.close()
+        for pid in chosen:
+            self._start(post_id, pid)
+        return post_id
+
+    def _validate(self, d, chosen):
+        if not d["clip_sha"]:
+            raise Problem("Choose a video first.")
+        if not (d["title"] or "").strip():
+            raise Problem("Write a title first.")
+        if not chosen:
+            raise Problem("Tick at least one platform.")
+        post = {"title": d["title"].strip(), "caption": d["caption"]}
+        clip = self._clip(d["clip_sha"], d["clip_name"], d["clip_size"])
+        for pid, options in chosen.items():
+            self.platform(pid).check(post, options, clip, d["when_at"])
+
+    # ----- sending -----
+    def _write(self, gen, post_id, platform_id, **values):
+        """The one place where a send writes. A send of a generation that has ended never writes again."""
+        with self._wlock:
+            if gen != self.generation:
+                raise Cancelled
+            return self.store.update_send(post_id, platform_id, **values)
+
+    def _start(self, post_id, platform_id):
+        key = (post_id, platform_id)
+        with self._lock:
+            if key in self._running or self.stopping.is_set():
+                return
+            t = self._running[key] = threading.Thread(target=self._run, args=(*key, self.generation),
+                                                      name="send", daemon=True)
+        t.start()
+
+    def _run(self, post_id, platform_id, gen):
+        try:
+            self._send_loop(post_id, platform_id, gen)
+        except Cancelled:
+            pass   # told to stop: nothing more is written
+        finally:
+            with self._lock:
+                if self._running.get((post_id, platform_id)) is threading.current_thread():
+                    del self._running[(post_id, platform_id)]
+
+    def _end_badly(self, gen, post_id, platform_id, message):
+        """One rule in one place: after the last piece, nothing but a clear yes gives anything else than unsure."""
+        if self._reached_the_end(post_id, platform_id):
+            self._write(gen, post_id, platform_id, state="unsure", message=UNSURE_TEXT)
+        else:
+            self._write(gen, post_id, platform_id, state="stopped", message=message)
+
+    def _send_loop(self, post_id, platform_id, gen):
+        lost = 0
+        while not self.stopping.is_set() and gen == self.generation:
+            row = self.store.send(post_id, platform_id)
+            platform = self.platform(platform_id)
+            if row is None or row["state"] != "sending":
+                return
+            if platform is None:   # a platform of the other mode is never used
+                self._write(gen, post_id, platform_id, state="stopped",
+                            message="This platform is not available in this mode.")
+                return
+            post = self.store.query("SELECT * FROM posts WHERE id = ?", (post_id,))[0]
+            job = Job(self, row, post, json.loads(row["options"]), gen)
+            job.lost = lost
+            try:
+                link = platform.send(job)
+            except Lost:
+                lost = 1 if job.moved else lost + 1
+                if lost > TRIES:
+                    self._end_badly(gen, post_id, platform_id,
+                                    "The connection was lost. Try again: it goes on where it stopped.")
+                    return
+                self._write(gen, post_id, platform_id, message="The connection was lost. Trying again.")
+                if self.stopping.wait(self.retry_delay * 2 ** min(lost - 1, 6)):
+                    return
+                continue
+            except Unsure:
+                self._write(gen, post_id, platform_id, state="unsure", message=UNSURE_TEXT)
+                return
+            except Problem as problem:
+                self._end_badly(gen, post_id, platform_id, str(problem))
+                return
+            except Cancelled:
+                return
+            except Exception as e:   # only the kind: its text could hold something private
+                current_app_logger().error("Sending stopped: %s", type(e).__name__)
+                self._end_badly(gen, post_id, platform_id, "Something went wrong in this program. Try again.")
+                return
+            self._write(gen, post_id, platform_id, state="scheduled" if post["when_at"] else "done",
+                        percent=100, message="", link=link)
+            return
+
+    def _reached_the_end(self, post_id, platform_id):
+        """The last piece was sent (the platform says so in extra): a video may exist already."""
+        row = self.store.send(post_id, platform_id)
+        return bool(row and json.loads(row["extra"] or "{}").get("finishing"))
+
+    def resume(self):
+        """After a restart: only uploads that were on their way go on."""
+        for r in self.store.query("SELECT post_id, platform, address FROM sends WHERE state = 'sending'"):
+            with self._lock:
+                busy = (r["post_id"], r["platform"]) in self._running
+            if busy:
+                continue
+            if r["address"]:
+                self._start(r["post_id"], r["platform"])
+            else:   # "post now" that never began is not sent later by itself
+                self.store.execute(
+                    "UPDATE sends SET state = 'stopped', message = ?, updated = ? "
+                    "WHERE post_id = ? AND platform = ? AND state = 'sending' AND address IS NULL",
+                    ("This was not sent, because the program was closed before the upload began.", now(),
+                     r["post_id"], r["platform"]))
+
+    def again(self, post_id, platform_id, sure=False, attempt=None):
+        """Try again. Stopped: always. Unsure: only with sure. Only one caller wins. Returns whether it started.
+        attempt: the number the page was showing (engine.post() gives it). An old number changes nothing."""
+        match, args = ("", ()) if attempt is None else (" AND attempt = ?", (attempt,))
+        n = 0
+        if sure:
+            n = self.store.execute(
+                "UPDATE sends SET state = 'sending', message = '', percent = 0, sent = 0, address = NULL, extra = '{}', "
+                "attempt = attempt + 1, updated = ? WHERE post_id = ? AND platform = ? AND state = 'unsure'" + match,
+                (now(), post_id, platform_id, *args))
+        if not n:
+            n = self.store.execute(
+                "UPDATE sends SET state = 'sending', message = '', attempt = attempt + 1, updated = ? "
+                "WHERE post_id = ? AND platform = ? AND state = 'stopped'" + match, (now(), post_id, platform_id, *args))
+        if n:
+            self._start(post_id, platform_id)
+        return bool(n)
+
+    def wait_idle(self, seconds=20):
+        end = time.time() + seconds
+        while time.time() < end:
+            with self._lock:
+                if not self._running:
+                    return True
+            time.sleep(0.02)
+        return False
+
+    def stop_all(self):
+        """Stops every upload (they stay as they are and go on after a restart). Returns the ones that did not stop."""
+        self.stopping.set()
+        for p in self.platforms():
+            p.cancel()   # cut the connection instead of waiting for a long piece
+        with self._lock:
+            threads = list(self._running.values())
+        for t in threads:
+            t.join(self.STOP_WAIT)
+        return [t for t in threads if t.is_alive()]
+
+    def start_again(self):
+        self.stopping.clear()
+
+    def delete_everything(self):
+        """History, connections and the program's copies of the videos. Everything that writes stops first,
+        and nothing starts while this runs. Returns (words for what could not be deleted, [] = all gone;
+        whether a video may have been posted because its last piece was on its way).
+        The originals and videos already posted are not ours to delete; the pretend side stays."""
+        import shutil
+        root = self.store.folder.parent
+        with self.gate.exclusive():
+            maybe = any(json.loads(r["extra"] or "{}").get("finishing")
+                        for r in self.store.query("SELECT extra FROM sends WHERE state = 'sending'"))
+            with self._wlock:
+                self.generation += 1   # every running send is now of an ended generation: it never writes again
+            alive = self.stop_all()
+            previews.halt()
+            try:
+                self.store.remember_numbers()
+                for _ in range(3):
+                    for name in ("pretend", "real"):
+                        shutil.rmtree(root / name, ignore_errors=True)
+                    if not self._left(root):
+                        break
+                    time.sleep(0.2)
+                left = self._left(root)
+                if not (root / self.mode / "app.db").exists():
+                    self.store = Store(root / self.mode)   # an empty start for the next post
+                if alive:
+                    left.append("an upload that is still stopping")
+                return left, maybe
+            finally:
+                previews.go()
+                self.start_again()
+
+    @staticmethod
+    def _left(root):
+        """What is still there, in words (never file names)."""
+        words = []
+        for name in ("pretend", "real"):
+            folder = root / name
+            if (folder / "app.db").exists():
+                words.append("the history")
+            if (folder / "media").exists() and any((folder / "media").rglob("*")):
+                words.append("the video copies")
+            if (folder / "connection.json").exists() or (folder / "saved-connections.key").exists():
+                words.append("the saved connection")
+            if (folder / "google-client.json").exists():
+                words.append("the Google key file")
+        return list(dict.fromkeys(words))
+
+    # ----- reading -----
+    def _post(self, p):
+        rows = self.store.query("SELECT * FROM sends WHERE post_id = ? ORDER BY rowid", (p["id"],))
+        out = []
+        for s in rows:
+            pl = self.platform(s["platform"])
+            out.append({"id": s["platform"], "label": pl.label if pl else s["platform"],
+                        "pretend": bool(pl.pretend) if pl else True, "state": s["state"], "percent": s["percent"],
+                        "message": s["message"], "link": s["link"], "when": p["when_at"],
+                        "attempt": s["attempt"], "can_retry": s["state"] == "stopped", "can_send_anyway": s["state"] == "unsure"})
+        return {"id": p["id"], "title": p["title"], "caption": p["caption"], "created": p["created"],
+                "clip": self._clip(p["clip_sha"], p["clip_name"], p["clip_size"]), "platforms": out}
+
+    def post(self, post_id):
+        rows = self.store.query("SELECT * FROM posts WHERE id = ?", (post_id,))
+        return self._post(rows[0]) if rows else None
+
+    def history(self):
+        return [self._post(p) for p in self.store.query("SELECT * FROM posts ORDER BY id DESC")]
+
+
+def current_app_logger():
+    try:
+        return current_app.logger
+    except RuntimeError:
+        import logging
+        return logging.getLogger("crosspost")
+
+
+# ----- what the screens call -----
+def _e():
+    return current_app.extensions["crosspost"]
+
+
+def draft():
+    return _e().draft()
+
+
+def post(post_id):
+    return _e().post(post_id)
+
+
+def history():
+    return _e().history()
+
+
+def info():
+    return _e().info()
+
+
+def has_real_connection_file():
+    """Only looks whether the file is there; never opens it."""
+    return (_e().store.folder.parent / "real" / "connection.json").exists()

@@ -17,13 +17,13 @@ Every library, model and outside program this project uses. None of these licenc
 | pycparser | 3.12 | BSD-3-Clause | Comes with cryptography |
 | FFmpeg / ffprobe | 9.0.2 (existing build on this PC) | LGPL/GPL | Separate program, called to read video size and shape, and to make a picture and a light copy of each video. Not bundled or shipped with our code. |
 
-Prototype 3.1 interface (files copied into `prototype3_1/static`, nothing installed):
+Interface of prototype 3.1 and of Crosspost (files copied into `prototype3_1/static` and `crosspost/static`, nothing installed; the licences lie beside the files in both places):
 
 | Name | Version | Licence | How we use it |
 |---|---|---|---|
-| Inter (font) | 4.1 | SIL Open Font License 1.1 | The interface font. `static/fonts/InterVariable.woff2`, licence in `static/fonts/Inter-LICENSE.txt` |
-| Lucide (icons) | 1.89.0 | ISC (some icons MIT, from Feather) | 66 icons in `static/icons/icons.svg`, licence in `static/icons/LICENSE-lucide.txt` |
-| shadcn/ui (design only) | 2026 | MIT | Colours, sizes and spacing copied as CSS values in `static/tokens.css` (credit kept there). No code used |
+| Inter (font) | 4.1 | SIL Open Font License 1.1 | The interface font. `static/fonts/InterVariable.woff2`, licence in `static/fonts/Inter-LICENSE.txt` (also in `crosspost/static/fonts/`) |
+| Lucide (icons) | 1.89.0 | ISC (some icons MIT, from Feather) | 66 icons in `static/icons/icons.svg`, licence in `static/icons/LICENSE-lucide.txt` (also in `crosspost/static/icons/`) |
+| shadcn/ui (design only) | 2026 | MIT | Colours, sizes and spacing copied as CSS values in `static/tokens.css` (credit kept there; also in `crosspost/static/tokens.css`). No code used |
 
 Looked at for ideas only, no code copied: Radix UI and Headless UI (MIT, how menus and dialogs should behave), Magic UI (MIT, motion ideas). React Bits was read but **not used**: its licence (MIT + Commons Clause) forbids selling its components, even in ported form.
 
