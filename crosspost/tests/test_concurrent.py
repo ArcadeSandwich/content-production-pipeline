@@ -207,3 +207,20 @@ class Deleting(Live):
         status, headers, _ = self.call("/delete-everything", data=b"sure=1", method="POST")   # "try again"
         self.assertNotIn("left=", headers["Location"])
         self.assertFalse((self.data / "pretend" / "app.db").exists() and False)
+
+
+class AfterAnIncompleteDelete(Base):
+    def test_the_pages_still_answer_with_what_is_left(self):               # X7.8
+        self.ready()
+        media = self.data / "pretend" / "media"
+        held = next(p for p in media.rglob("*") if p.is_file())
+        with open(held, "rb"):                                              # Windows: a file in use can't be deleted
+            r = self.post("/delete-everything", {"sure": "1"})
+            self.assertIn("left=", r.headers["Location"])
+            for url, expect in (("/", 200), ("/history", 200), ("/settings", 200),
+                                ("/post/1/state", 404), ("/deleted", 200)):
+                self.assertEqual(self.get(url).status_code, expect, url)
+            self.assertEqual(self.engine.history(), [])
+            self.ready()                                                    # and it can be used again
+            self.assertEqual(self.engine.post_draft(), 1)
+            self.settle()
