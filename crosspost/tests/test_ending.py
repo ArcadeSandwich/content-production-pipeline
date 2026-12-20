@@ -580,3 +580,33 @@ class TogetherSlowGoogleAndFailingWrites(RealBase):
         self.assertFalse((self.home / "connection.json").exists())
         self.assertEqual(self.engine.history(), [])
         self.assertTrue(self.wait_for(lambda: not self.engine._running))
+
+
+class ConnectionBeingMade(RealBase):
+    def test_nothing_goes_out_over_a_connection_that_was_being_made_when_a_delete_began(self):   # X8.6
+        import http.client
+        got = []
+        class Listener(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                got.append(self.path)
+                self.send_response(200)
+                self.send_header("Content-Length", "2")
+                self.end_headers()
+                self.wfile.write(b"{}")
+            log_message = lambda *a: None
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Listener)
+        server.daemon_threads = True
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        real_connect = http.client.HTTPConnection.connect
+        def connect_then_cut(conn):
+            real_connect(conn)
+            youtube.cut_connections()                                        # the delete began as the connection opened
+        url = f"http://127.0.0.1:{server.server_port}/upload"
+        with mock.patch.object(http.client.HTTPConnection, "connect", connect_then_cut):
+            with self.assertRaises(Lost):
+                self._real_google("POST", url, token="t", data=b"x" * 100)
+        time.sleep(0.2)
+        self.assertEqual(got, [])                                           # not one byte reached the other side
+        status, _, _ = self._real_google("POST", url, token="t", data=b"x")  # and the next request is fine
+        self.assertEqual(status, 200)

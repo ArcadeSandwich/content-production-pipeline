@@ -71,22 +71,32 @@ _live = []   # connections that are open now, so they can be cut at once
 _live_lock = threading.Lock()
 
 
-def _remember(conn):
+def _remember(conn, began):
+    """Called when a connection is open. One that was being made while connections were cut is closed at once:
+    nothing is sent over it."""
     with _live_lock:
+        if _epoch != began:
+            try:
+                conn.sock.close()
+            except OSError:
+                pass
+            raise OSError("cut")
         _live[:] = [c for c in _live if c.fileno() != -1]
         _live.append(conn.sock)
 
 
 class _Plain(http.client.HTTPConnection):
     def connect(self):
+        began = _epoch
         super().connect()
-        _remember(self)
+        _remember(self, began)
 
 
 class _Secure(http.client.HTTPSConnection):
     def connect(self):
+        began = _epoch
         super().connect()
-        _remember(self)
+        _remember(self, began)
 
 
 class _PlainHandler(urllib.request.HTTPHandler):
