@@ -9,6 +9,7 @@ import json
 import secrets
 import threading
 import time
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 from flask import current_app
@@ -60,6 +61,40 @@ UNSURE_TEXT = ("The answer was lost at the very end, so the video may be posted 
                "Look at the platform before you send it again.")
 
 
+class Changed(Exception):
+    """The open draft holds another clip than the page shows (another tab changed it)."""
+
+
+_ANY = object()
+
+
+def read_when(value):
+    """A saved time as an ISO text, or None when it is empty or can't be read (never an error)."""
+    try:
+        at = datetime.fromisoformat(str(value).strip().replace("Z", "+00:00"))
+    except (ValueError, TypeError):
+        return None
+    return at.isoformat(timespec="seconds") if 2000 <= at.year <= 9999 else None
+
+
+def clean_when(value):
+    """The time a person chose, as ISO text with its offset. Raises Problem when it can't be used."""
+    if value in (None, ""):
+        return None
+    at = read_when(value)
+    if at is None:
+        raise Problem("That time can't be read. Choose a full date and time.")
+    at = datetime.fromisoformat(at)
+    if at.tzinfo is None:
+        at = at.astimezone()   # the time of this computer
+    here = datetime.now(timezone.utc)
+    if at <= here:
+        raise Problem("That time has passed. Choose a later time.")
+    if at > here + timedelta(days=730):
+        raise Problem("That time is more than 2 years ahead. Choose an earlier time.")
+    return at.isoformat(timespec="seconds")
+
+
 class Cancelled(Exception):
     """The program is closing or everything is being deleted."""
 
@@ -105,6 +140,7 @@ class Engine:
         self.mode, self.step_delay, self.retry_delay, self.port = mode, step_delay, retry_delay, port
         self.store = Store(folder)
         self.home = self.store.folder
+        self._notice = None
         self.gate = Gate()
         self.generation = 0   # a send of an older generation never writes again
         self._wlock = threading.Lock()
@@ -145,6 +181,16 @@ class Engine:
         return (f"{' and '.join(missing)} {'is' if len(missing) == 1 else 'are'} not installed, so there is no picture, "
                 "length or size to show for the video. Posting works without them.")
 
+    # ----- a sentence for the next page -----
+    def set_notice(self, kind, text):
+        """kind: problem, ok or not_told. The program keeps the sentence and shows it once."""
+        self._notice = {"kind": kind, "text": text}
+
+    def notice(self):
+        with self._lock:
+            n, self._notice = self._notice, None
+        return n
+
     # ----- connecting to a platform -----
     STATE_LIFE = 15 * 60
     STOP_WAIT = 10   # seconds a send may take to notice that it was told to stop
@@ -184,7 +230,7 @@ class Engine:
         path = stored_path(self.store.media, sha, name)
         info = previews.probe(path) or {}
         state = previews.state(path)
-        return {"name": name, "size": size, "known": bool(info),   # without FFprobe: no length or shape
+        return {"id": sha, "name": name, "size": size, "known": bool(info),   # without FFprobe: no length or shape
                 "seconds": round(info["duration"], 1) if info else None,
                 "width": info.get("width"), "height": info.get("height"),
                 "picture": f"/clip/{sha}/picture", "preview": f"/clip/{sha}/preview",
@@ -199,7 +245,8 @@ class Engine:
         d = self.store.query("SELECT * FROM draft WHERE id = 1")[0]
         chosen = json.loads(d["platforms"])
         return {"id": d["token"], "clip": self._clip(d["clip_sha"], d["clip_name"], d["clip_size"]),
-                "title": d["title"], "caption": d["caption"], "when": d["when_at"],
+                "title": d["title"], "caption": d["caption"], "when": read_when(d["when_at"]),
+                "later": bool(d["later"]),
                 "platforms": {p.id: p.clean(chosen[p.id]) for p in self.platforms() if p.id in chosen}}
 
     def post_of_draft(self, token):
@@ -210,7 +257,7 @@ class Engine:
     def change_draft(self, token, **fields):
         """Saves fields of the open draft. False when that draft is no longer the open one."""
         keys = {"title": "title", "caption": "caption", "when": "when_at", "platforms": "platforms",
-                "clip_sha": "clip_sha", "clip_name": "clip_name", "clip_size": "clip_size"}
+                "clip_sha": "clip_sha", "clip_name": "clip_name", "clip_size": "clip_size", "later": "later"}
         values = {}
         for k, v in fields.items():
             if k == "platforms":
@@ -218,7 +265,9 @@ class Engine:
             elif k in ("title", "caption"):
                 v = str(v or "")[:5000]
             elif k == "when":
-                v = str(v)[:40] if v else None
+                v = clean_when(v)   # a time that can't be used is refused and the saved one stays
+            elif k == "later":
+                v = int(bool(v))
             values[keys[k]] = v
         if not values:
             return True
@@ -226,13 +275,16 @@ class Engine:
         return bool(self.store.execute(f"UPDATE draft SET {sets} WHERE id = 1 AND token = ?", (*values.values(), token)))
 
     # ----- posting -----
-    def post_draft(self, token=None):
-        """Turns the open draft into one post, in one database step. Whoever comes second gets the same post."""
+    def post_draft(self, token=None, fields=None, clip=_ANY):
+        """Turns the open draft into one post, in one database step. Whoever comes second gets the same post.
+        fields (title, caption, platforms, later, when) are what the page shows: they are saved and posted in
+        that same step, so two tabs can't mix their texts. clip: the clip the page shows; another one is Changed."""
+        fields = fields or {}
         con = self.store.connect()
         try:
             con.execute("BEGIN IMMEDIATE")
             try:
-                d = con.execute("SELECT * FROM draft WHERE id = 1").fetchone()
+                d = dict(con.execute("SELECT * FROM draft WHERE id = 1").fetchone())
                 token = token or d["token"]
                 done = con.execute("SELECT id FROM posts WHERE token = ?", (token,)).fetchone()
                 if done:
@@ -240,9 +292,34 @@ class Engine:
                     return done["id"]
                 if token != d["token"]:
                     raise Problem("This draft is not open any more.")
-                chosen = {p.id: p.clean(o) for p in self.platforms()
-                          for pid, o in json.loads(d["platforms"]).items() if pid == p.id}
-                self._validate(d, chosen)
+                if clip is not _ANY and (clip or None) != d["clip_sha"]:
+                    raise Changed
+                saved = {}
+                for k in ("title", "caption"):
+                    if k in fields:
+                        saved[k] = str(fields[k] or "")[:5000]
+                if "platforms" in fields:
+                    given = fields["platforms"] if isinstance(fields["platforms"], dict) else {}
+                    saved["platforms"] = json.dumps({p.id: p.clean(given.get(p.id)) for p in self.platforms()
+                                                     if p.id in given})
+                if "later" in fields:
+                    saved["later"] = int(bool(fields["later"]))
+                if "when" in fields:
+                    saved["when_at"] = read_when(fields["when"]) if fields["when"] else None
+                if saved:   # what the page shows is what is saved, even if posting then is refused
+                    con.execute("UPDATE draft SET " + ", ".join(f"{k} = ?" for k in saved) + " WHERE id = 1",
+                                tuple(saved.values()))
+                    d.update(saved)
+                try:
+                    d["when_at"] = clean_when(d["when_at"]) if d["later"] else None
+                    if d["later"] and not d["when_at"]:
+                        raise Problem("Choose a time first.")
+                    chosen = {p.id: p.clean(o) for p in self.platforms()
+                              for pid, o in json.loads(d["platforms"]).items() if pid == p.id}
+                    self._validate(d, chosen)
+                except Problem:
+                    con.execute("COMMIT")
+                    raise
                 cur = con.execute(
                     "INSERT INTO posts (token, title, caption, clip_sha, clip_name, clip_size, when_at, created) "
                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -253,7 +330,7 @@ class Engine:
                     con.execute("INSERT INTO sends (post_id, platform, state, options, updated) "
                                 "VALUES (?, ?, 'sending', ?, ?)", (post_id, pid, json.dumps(options), now()))
                 con.execute("UPDATE draft SET token = ?, clip_sha = NULL, clip_name = NULL, clip_size = NULL, "
-                            "title = '', caption = '', when_at = NULL, platforms = '{}' WHERE id = 1",
+                            "title = '', caption = '', when_at = NULL, later = 0, platforms = '{}' WHERE id = 1",
                             (secrets.token_hex(8),))
                 con.execute("COMMIT")
             except BaseException:

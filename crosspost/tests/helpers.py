@@ -7,6 +7,11 @@ from pathlib import Path
 
 from crosspost.app import create_app
 
+def future(days=30):
+    from datetime import datetime, timedelta, timezone
+    return (datetime.now(timezone.utc) + timedelta(days=days)).isoformat(timespec="seconds")
+
+
 HOST = "127.0.0.1:8137"
 BASE = "http://" + HOST
 _connect = socket.socket.connect
@@ -79,7 +84,7 @@ class Base(unittest.TestCase):
 
     def fill(self, platforms=("youtube-pretend", "second-pretend"), title="A title", when=None, **extra):
         r = self.post("/draft", json_={"draft": self.draft_id(), "title": title, "caption": "caption",
-                                       "when": when, "platforms": {p: {} for p in platforms}, **extra})
+                                       "when": when, "later": bool(when), "platforms": {p: {} for p in platforms}, **extra})
         assert r.status_code == 200, (r.status_code, r.data)
 
     def ready(self, **kw):

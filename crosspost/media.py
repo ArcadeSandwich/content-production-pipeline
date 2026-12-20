@@ -100,4 +100,4 @@ def looks_like_video(path, name=None):
     except OSError:
         return False
     return (head[4:8] == b"ftyp" or head.startswith(_MAGIC) or (head[:4] == b"RIFF" and head[8:12] == b"AVI ")
-            or head[:1] == b"\x47" or head[4:8] in (b"moov", b"mdat", b"free", b"wide", b"skip"))
+            or head[:1] == b"\x47" or head[4:5] == b"\x47" or head[4:8] in (b"moov", b"mdat", b"free", b"wide", b"skip"))

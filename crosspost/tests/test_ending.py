@@ -236,7 +236,7 @@ class Disconnecting(RealBase):
     def test_a_connection_that_cannot_be_opened_is_not_told_to_google(self):    # X6.4
         (self.home / "connection.json").write_bytes(b"damaged")
         r = self.post("/connection/youtube/end")
-        self.assertIn("not_told=1", r.headers["Location"])
+        self.assertEqual(self.engine.notice()["kind"], "not_told")
         self.assertFalse((self.home / "connection.json").exists())
         self.assertEqual(self.google.revoked, [])
 
@@ -255,8 +255,8 @@ class Disconnecting(RealBase):
         with mock.patch.object(PretendGoogle, "__call__", away):
             r = self.get("/connection/youtube/back?state=" + state + "&code=c")
         self.assertEqual(r.status_code, 303)
-        self.assertIn("/settings?problem=", r.headers["Location"])
-        self.assertIn("internet", urllib.parse.unquote(r.headers["Location"]))
+        self.assertEqual(r.headers["Location"], "/settings")
+        self.assertIn("internet", self.engine.notice()["text"])
 
 
 class Guards(RealBase):
@@ -337,7 +337,7 @@ class Guards(RealBase):
         state = self.start_sign_in()
         with mock.patch.object(PretendGoogle, "__call__", half):
             r = self.get("/connection/youtube/back?state=" + state + "&code=c")
-        self.assertIn("both%20boxes", r.headers["Location"])
+        self.assertIn("both boxes", self.engine.notice()["text"])
         self.assertFalse(self.engine.info()[0]["connection"]["connected"])
         self.assertFalse((self.home / "connection.json").exists())
 
