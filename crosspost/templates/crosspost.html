@@ -23,7 +23,7 @@
 </section>
 
 <form method="post" action="/post" id="draft" autocomplete="off">
-  {{ form_field() }}<input type="hidden" name="draft" value="{{ draft.id }}">
+  {{ form_field() }}<input type="hidden" name="draft" value="{{ draft.id }}"><input type="hidden" name="clip" value="{{ draft.clip.id if draft.clip }}">
   <section class="card formsec" aria-labelledby="text-title">
     <h2 id="text-title">{{ icon('list') }}Text</h2>
     <p class="sub">The same text goes to every platform you tick.</p>
@@ -67,9 +67,9 @@
     <fieldset class="when" id="when" hidden>
       <legend><h3>When</h3></legend>
       <div class="choices">
-        <label class="check"><input type="radio" name="moment" value="now" {{ 'checked' if not draft.when }}> Now</label>
-        <label class="check"><input type="radio" name="moment" value="later" {{ 'checked' if draft.when }}> At a time I choose</label>
-        <input type="datetime-local" id="time" value="{{ draft.when|time_field }}" aria-label="Date and time" {{ 'hidden' if not draft.when }}>
+        <label class="check"><input type="radio" name="moment" value="now" {{ 'checked' if not draft.later }}> Now</label>
+        <label class="check"><input type="radio" name="moment" value="later" {{ 'checked' if draft.later }}> At a time I choose</label>
+        <input type="datetime-local" id="time" value="{{ draft.when|time_field }}" aria-label="Date and time" {{ 'hidden' if not draft.later }}>
       </div>
     </fieldset>
 

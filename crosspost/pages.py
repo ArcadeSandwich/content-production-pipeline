@@ -15,18 +15,26 @@ STATES = {"sending": "Sending", "done": "Posted", "scheduled": "Scheduled", "sto
 # Only for after "delete everything": a connection that was deleted unread can only be ended by the person, over there.
 END_ACCESS = ("Google", "https://myaccount.google.com/permissions")
 # What may be left after "delete everything". The words come in the address, and a link from anywhere could put its own text there.
-LEFT = re.compile(r"the (history|video copies|saved connection|\w{1,20} key file)")
+LEFT = re.compile(r"the (history|video copies|saved connection|\w{1,20} key file)|an upload that is still stopping")
 BEHAVIOURS = {"succeed": "Post without problems", "fail": "Refuse the post",
               "lose": "Lose the connection on the way", "unclear": "Give no clear answer"}
 
 
 def _moment(value):
-    """A date and time from the core, in this computer's own time zone. None when there is none."""
+    """A date and time from the core, in this computer's own time zone. None when there is none, or none that can be read."""
     if value in (None, ""):
         return None
-    if isinstance(value, (int, float)):
-        return datetime.fromtimestamp(value).astimezone()
-    return (value if isinstance(value, datetime) else datetime.fromisoformat(value)).astimezone()
+    try:
+        if isinstance(value, (int, float)):
+            return datetime.fromtimestamp(value).astimezone()
+        return (value if isinstance(value, datetime) else datetime.fromisoformat(value)).astimezone()
+    except (ValueError, OverflowError, OSError):   # a half-typed year, such as 0202
+        return None
+
+
+@bp.app_context_processor
+def names():
+    return {"END_ACCESS": END_ACCESS}
 
 
 @bp.app_template_filter("moment")
@@ -90,7 +98,8 @@ def deleted():
         title, text = "Not everything is deleted", f"Still on this computer: {', '.join(known) or 'some files'}. Another program may be using the files."
     # A connection that is still here is mentioned once it is gone.
     end = END_ACCESS if request.args.get("real") and "the saved connection" not in (left or "") else None
-    return render_template("message.html", title=title, text=text, left=left, end_access=end)
+    return render_template("message.html", title=title, text=text, left=left, end_access=end,
+                           maybe_posted=request.args.get("maybe_posted"))
 
 
 @bp.app_errorhandler(403)

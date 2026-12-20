@@ -38,7 +38,7 @@ class Core:
             platform("one", "First place (pretend)", [option("seen", "Who can see it", choices=["private", "public"], default="private"),
                                                       option("kids", "Made for kids", "check", default=False)], can_schedule=True),
             platform("two", "Second place (pretend)", [option("tags", "Tags", "text")], behaviour="fail")]
-        self.now = {"id": 7, "clip": None, "title": "", "caption": "", "when": None, "platforms": {}}
+        self.now = {"id": 7, "clip": None, "title": "", "caption": "", "when": None, "later": False, "platforms": {}}
         self.posts = []
 
     def info(self): return self.platforms
@@ -47,7 +47,7 @@ class Core:
     def post(self, id): return next((p for p in self.posts if p["id"] == id), None)
 
 
-CLIP = {"name": "Beach.mp4", "seconds": 75, "width": 1080, "height": 1920, "picture": "/clip/picture", "picture_ready": True}
+CLIP = {"id": "c1", "name": "Beach.mp4", "seconds": 75, "width": 1080, "height": 1920, "picture": "/clip/picture", "picture_ready": True}
 
 
 def a_post(*results, id=3, **more):
@@ -61,11 +61,12 @@ except ImportError:   # the core is not in this branch yet
         pages = importlib.import_module("crosspost.pages")
 
 
-def make_app(pretend=True, notice=None):
+def make_app(pretend=True, media_notice=None, notice=None):
     """The pages in a program as strict as the real one."""
     app = Flask("crosspost", root_path=str(HERE), static_folder=None)
+    said = [notice] if notice else []   # said once, like the real one
     app.register_blueprint(pages.bp)
-    app.context_processor(lambda: {"form_key": lambda: "the-form-key", "pretend": pretend, "media_notice": lambda: notice})
+    app.context_processor(lambda: {"form_key": lambda: "the-form-key", "pretend": pretend, "media_notice": lambda: media_notice, "notice": lambda: said.pop() if said else None})
     return app
 
 
@@ -116,7 +117,7 @@ class Pages(unittest.TestCase):
                 self.assertNotIn("style", a, f"{address} <{tag}>")
                 self.assertFalse([k for k in a if k.startswith("on")], f"{address} <{tag}>")
                 for k in ("src", "action") + (() if tag == "a" else ("href",)):
-                    self.assertTrue(a.get(k, "/").startswith("/"), f"{address} <{tag} {k}={a.get(k)}>")
+                    self.assertRegex(a.get(k, "/"), r"^/(?!/)", f"{address} <{tag} {k}>")   # //address is outside too
             self.assertNotIn("<style", text)
             self.assertFalse(re.findall(r"<script(?![^>]*\ssrc=)", text), address)
         for f in (HERE / "static").glob("*.css"):
@@ -170,7 +171,7 @@ class Pages(unittest.TestCase):
         self.assertNotIn("Remove clip", text)
 
     def test_a_reload_shows_the_draft_again(self):
-        self.core.now.update(clip=CLIP, title="Summer & sun", caption="\nHello", when="2026-12-24T18:00",
+        self.core.now.update(clip=CLIP, title="Summer & sun", caption="\nHello", when="2026-12-24T18:00", later=True,
                              platforms={"one": {"seen": "public", "kids": True}, "two": {"tags": "sea"}})
         text = self.page("/")
         self.assertIn('value="Summer &amp; sun"', text)
@@ -179,13 +180,48 @@ class Pages(unittest.TestCase):
         self.assertIn("1:15 · 1080 × 1920", text)
         self.assertIn("Remove clip", text)
         self.assertIn('value="2026-12-24T18:00"', text)
+        self.assertIn('name="clip" value="c1"', text)
         self.assertIn("<option selected>public</option>", text)
         self.assertEqual(len([a for a in Read(text).all("input", type="checkbox") if "checked" in a]), 3)
         self.assertIn('data-says="Tags" maxlength="500" value="sea"', text)
 
+    def picked(self, text):
+        return [a["value"] for a in Read(text).all("input", name="moment") if "checked" in a]
+
+    def test_a_time_that_can_not_be_read_is_empty(self):
+        for when in ("0002-01-08T18:00", "0202-01-08T18:00:00+00:00", "20266-01-08T18:00", "never", "9999-12-31T23:59:59-12:00", 1e20):
+            self.core.now.update(when=when, later=True)
+            self.core.posts = [a_post(result("e", "E", "scheduled", when=when))]
+            text = self.page("/")
+            self.assertIn(Read(text).all("input", id="time")[0]["value"][:1], ("", "0"), when)   # empty, or a year the program should have refused
+            self.assertEqual(self.picked(text), ["later"])
+            self.page("/post/3")
+        self.core.now["when"] = "20266-01-08T18:00"
+        self.assertEqual([a["value"] for a in Read(self.page("/")).all("input", id="time")], [""])
+
+    def test_a_chosen_time_stays_chosen_without_a_time(self):
+        self.assertEqual(self.picked(self.page("/")), ["now"])
+        self.core.now["later"] = True
+        text = self.page("/")
+        self.assertEqual(self.picked(text), ["later"])
+        self.assertNotIn("hidden", Read(text).all("input", id="time")[0])
+
+    def test_what_the_program_says_is_shown_once_on_every_page(self):
+        self.every_page()
+        for address in ("/", "/post/3", "/history", "/settings", "/deleted"):
+            for kind, look in (("problem", "bad"), ("ok", "ok"), ("not_told", "warn")):
+                self.web = make_app(notice={"kind": kind, "text": "One <b>sentence</b>."}).test_client()
+                self.web.get("/post/3", headers={"X-Only-Results": "1"})   # app.js reading the results
+                text = self.page(address)
+                self.assertIn("One &lt;b&gt;sentence&lt;/b&gt;.", text, address)
+                box = Read(text).all("div", id="notice")[0]
+                self.assertEqual(box["class"], "alert " + look)
+                self.assertEqual(pages.END_ACCESS[1] in text, kind == "not_told", address)
+                self.assertNotIn("sentence", self.page(address))
+
     def test_without_ffmpeg_one_sentence_says_what_is_missing(self):
         self.assertNotIn("media-notice", self.page("/"))
-        self.web = make_app(notice="FFmpeg is missing. Posting works without it.").test_client()
+        self.web = make_app(media_notice="FFmpeg is missing. Posting works without it.").test_client()
         unknown = {**CLIP, "seconds": None, "width": None, "height": None, "picture_ready": None}
         self.core.now["clip"], self.core.posts = unknown, [a_post(result("a", "A", "done"), clip=unknown)]
         text = self.page("/")
@@ -266,6 +302,9 @@ class Pages(unittest.TestCase):
         self.assertLess(text.index('href="/post/9"'), text.index('href="/post/8"'))
         for words in ("A: Posted", "B: Not posted", "A: Not clear", "<strong>Beach.mp4</strong>"):
             self.assertIn(words, text)
+        self.assertEqual(text.count('class="tag">Pretend'), 2)   # on every pretend post, and on no other
+        self.core.posts.append(a_post(result("d", "D", "done", pretend=False), id=7))
+        self.assertEqual(self.page("/history").count('class="tag">Pretend'), 2)
 
     # ----- the settings -----
     def test_how_each_pretend_platform_behaves(self):
@@ -307,6 +346,12 @@ class Pages(unittest.TestCase):
         self.assertNotIn("delete-everything", self.page("/deleted"))
         self.assertIn(pages.END_ACCESS[1], self.page("/deleted?real=1&left=the+history"))
         self.assertNotIn(pages.END_ACCESS[1], self.page("/deleted?real=1&left=the+saved+connection"))   # it is not gone yet
+
+    def test_a_video_that_may_have_been_posted_is_mentioned(self):
+        self.assertNotIn("may have been posted", self.page("/deleted"))
+        text = self.page("/deleted?maybe_posted=1&left=an+upload+that+is+still+stopping")
+        self.assertEqual(text.count("may have been posted"), 1)
+        self.assertIn("Still on this computer: an upload that is still stopping.", text)
 
     def test_a_link_can_not_put_its_own_words_on_the_page(self):
         text = self.page("/deleted?left=the+history,+Call+0800+123+now")

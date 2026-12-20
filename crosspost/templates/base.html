@@ -27,6 +27,12 @@
     </header>
     <main id="main" tabindex="-1">
       {% if pretend %}<div class="alert warn" id="pretend">{{ icon('info') }}<div><strong>Pretend mode.</strong> Nothing is really posted, and no platform is contacted.</div></div>{% endif %}
+      {# One sentence of the program, shown once. A page that app.js only reads for its results must not use it up. #}
+      {% set said = notice() if not request.headers.get('X-Only-Results') %}
+      {% if said %}
+      <div class="alert {{ {'ok': 'ok', 'not_told': 'warn'}.get(said.kind, 'bad') }}" id="notice" role="{{ 'status' if said.kind == 'ok' else 'alert' }}">{{ icon('circle-check' if said.kind == 'ok' else 'alert') }}<div>{{ said.text }}
+        {% if said.kind == 'not_told' %}<a href="{{ END_ACCESS[1] }}" target="_blank" rel="noopener noreferrer">Open the page with your connections at {{ END_ACCESS[0] }}</a>{% endif %}</div></div>
+      {% endif %}
       <noscript><div class="alert bad">{{ icon('alert') }}<div>JavaScript is switched off in this browser. Crosspost needs it.</div></div></noscript>
       {% block body %}{% endblock %}
     </main>

@@ -3,6 +3,9 @@
 {% block title %}{{ title }}{% endblock %}
 {% block body %}
 <div class="pagehead"><div><h1>{{ title }}</h1><p class="sub">{{ text }}</p></div></div>
+{% if maybe_posted %}
+<div class="alert warn" id="maybe-posted">{{ icon('alert') }}<div>An upload was almost finished when it was stopped, so that video may have been posted after all. Look at the platform to be sure.</div></div>
+{% endif %}
 {% if end_access %}
 <div class="alert warn"><div><strong>One more step, at {{ end_access[0] }}.</strong> An account was connected. Crosspost has deleted that connection here, but {{ end_access[0] }} still remembers it.
   To end it, open <a href="{{ end_access[1] }}" target="_blank" rel="noopener noreferrer">the page with your connections at {{ end_access[0] }}</a>, choose the app you connected for Crosspost, and delete the connection.</div></div>

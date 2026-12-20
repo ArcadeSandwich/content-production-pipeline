@@ -155,10 +155,10 @@ progress::-moz-progress-bar { border-radius: 99px; background: linear-gradient(9
 .alert { display: flex; gap: .75rem; align-items: flex-start; padding: .85rem 1rem; border-radius: var(--radius-lg);
          border: 1px solid var(--border); background: var(--card); margin-bottom: 1rem; font-size: .875rem; overflow-wrap: anywhere; }
 .alert .icon { margin-top: .15rem; }
-.alert a { font-weight: 600; }
 .says:empty { display: none; }
 .says { margin: .75rem 0 0; }
 .alert.warn { background: var(--warning-soft); border-color: transparent; color: var(--warning-ink); }
+.alert.ok { background: var(--success-soft); border-color: transparent; color: var(--success-ink); }
 .alert.bad { background: var(--danger-soft); border-color: transparent; color: var(--danger-ink); }
 .alert a { color: inherit; font-weight: 600; }
 .formfoot + .alert { margin: 1rem 0 0; }

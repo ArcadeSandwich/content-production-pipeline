@@ -33,7 +33,8 @@
     if (r.ok) return r;
     const answer = await r.json().catch(() => ({}));
     if (r.status === 409 && 'have' in answer) return answer;   // a piece of the clip; see there
-    if (r.status === 409) throw Object.assign(new Error(answer.post ? 'This clip has already been posted.' : 'This page is out of date. Reload it.'), { final: true, post: answer.post });
+    if (r.status === 409) throw Object.assign(new Error(answer.changed ? 'The clip was changed in another tab. Reload this page.'
+      : answer.post ? 'This clip has already been posted.' : 'This page is out of date. Reload it.'), { final: true, post: answer.post });
     if (r.status === 403) throw new Error('Crosspost was started again. Reload this page.');
     throw new Error(answer.problem || `The program answered with error ${r.status}.`);
   };
@@ -98,14 +99,26 @@
     const options = box => [...box.querySelectorAll('[data-option]')];
     const ticked = () => boxes.filter(box => box.querySelector('[data-pick]').checked);
     const canWait = box => 'canSchedule' in box.dataset;
-    const later = () => field.moment.value === 'later' && ticked().some(canWait);
+    const picked = () => field.moment.value === 'later';
+    const later = () => picked() && ticked().some(canWait);
+    // A year that is still being typed (2, 20, 202) is a time too, so only one within the limits counts.
+    const local = at => new Date(at - new Date(at).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    const limits = () => {
+      const last = new Date(); last.setFullYear(last.getFullYear() + 2);
+      time.min = local(Date.now()); time.max = local(last.getTime());
+    };
+    const allowed = () => { limits(); return time.value && !time.validity.rangeUnderflow && !time.validity.rangeOverflow; };
+    const moment = () => allowed() ? new Date(time.value).toISOString() : '';
 
-    const content = () => JSON.stringify({
+    const content = () => ({
       draft: field.draft.value, title: field.title.value, caption: field.caption.value,
-      when: later() && time.value ? new Date(time.value).toISOString() : '',
+      later: picked(),
+      // Half a time is not saved: the program keeps the one it had.
+      ...(picked() && !moment() && (time.value || time.validity.badInput) ? {} : { when: picked() ? moment() : '' }),
       platforms: Object.fromEntries(ticked().map(box => [box.dataset.platform,
         Object.fromEntries(options(box).map(o => [o.dataset.option, o.type === 'checkbox' ? o.checked : o.value]))])),
     });
+    const written = () => JSON.stringify(content());
 
     // What is shown follows what is ticked, and the plan says in words what the button does.
     const sentence = (box, at) => {
@@ -114,7 +127,7 @@
         .map(o => o.type === 'checkbox' ? o.dataset.says : `${o.dataset.says}: ${o.value}`).join(', ');
       if (!later()) return `${name}: posts it now. ${set}`;
       if (!canWait(box)) return `${name} can't post at a chosen time. Untick it, or choose "Now".`;
-      if (!at) return `${name}: choose a date and a time.`;
+      if (!at) return `${name}: choose a date and a time that is still to come, at most two years ahead.`;
       return `${name}: gets it now as private, and makes it public at ${at}. This computer may be off once it is sent.`;
     };
     const show = () => {
@@ -123,7 +136,7 @@
       byId('when').hidden = !chosen.some(canWait);
       time.hidden = !timed;
       time.required = timed;
-      const day = time.value && new Date(time.value).toLocaleDateString('en-GB', { dateStyle: 'full' }).replace(',', '');
+      const day = allowed() && new Date(time.value).toLocaleDateString('en-GB', { dateStyle: 'full' }).replace(',', '');
       const at = day && `${time.value.slice(11, 16)} on ${day}`;   // the same words as on the post afterwards
       plan.hidden = !chosen.length;
       plan.querySelector('ul').replaceChildren(...chosen.map(box => {
@@ -133,9 +146,9 @@
     };
 
     // Saves go one after another, so an old one never lands on top of a new one.
-    let last = content(), line = Promise.resolve(), soon;
+    let last = written(), line = Promise.resolve(), soon;
     const send = async () => {
-      const now = content();
+      const now = written();
       if (now === last) return;
       try {
         await tell('/draft', JSON.parse(now), { keepalive: true });
@@ -159,12 +172,17 @@
       if (go.disabled) return;
       if (copying) { problem('The clip is still being copied. Wait until it is ready.'); return; }
       go.disabled = true;
-      last = null;   // what this page shows is what gets posted, whatever another tab saved meanwhile
+      clearTimeout(soon);
       try {
-        await save();
-        const r = await tell('/post', { draft: field.draft.value });
+        await line.catch(() => {});   // a save that is under way must not land after this
+        // What this page shows is what gets posted, whatever another tab saved meanwhile.
+        const r = await tell('/post', { ...content(), clip: field.clip.value, later: later(), when: later() ? moment() : '' });
         location.assign(r.url);   // the program led us to the post
-      } catch (e) { problem(e.message, e.post); go.disabled = false; }
+      } catch (e) {
+        problem(e.message, e.post);
+        go.disabled = false;
+        if (!e.final) save().catch(() => {});
+      }
     });
     show();
   }
@@ -235,7 +253,7 @@
     const row = id => [...results.children].find(li => li.dataset.platform === id);
     // The program draws a result, so it looks the same here and after a reload.
     const redraw = async () => {
-      const r = await fetch(location.pathname);
+      const r = await fetch(location.pathname, { headers: { 'X-Only-Results': '1' } });
       if (!r.ok) throw new Error();
       const fresh = [...new DOMParser().parseFromString(await r.text(), 'text/html').getElementById('results').children];
       const news = fresh.filter(li => li.dataset.state !== row(li.dataset.platform)?.dataset.state);
