@@ -146,7 +146,7 @@ class Flow(Base):
         self.settle()
         self.assertFalse(self.engine.again(post_id, "youtube-pretend"))    # without "sure" nothing happens
         self.assertEqual((self.states(post_id), self.videos()), ({"youtube-pretend": "unsure"}, 1))
-        self.post(f"/post/{post_id}/youtube-pretend/again", {"sure": "1"})  # only the person, after the question
+        self.post(f"/post/{post_id}/youtube-pretend/again", {"sure": "1", "attempt": self.engine.post(post_id)["platforms"][0]["attempt"]})  # only the person, after the question
         self.settle()
         self.assertEqual(self.states(post_id), {"youtube-pretend": "done"})
 
@@ -206,3 +206,45 @@ class DraftIdRequired(Base):
         self.assertEqual(self.engine.history(), [])
         self.assertIsNotNone(self.engine.draft()["clip"])                  # the draft is untouched
         self.assertEqual(self.post("/post", {"draft": self.draft_id()}).status_code, 303)
+
+
+class AttemptNumber(Base):
+    def unsure_post(self):
+        self.behave(youtube_pretend="unclear")
+        self.ready(platforms=("youtube-pretend",))
+        post_id = self.engine.post_draft()
+        self.settle()
+        return post_id
+
+    def shown(self, post_id):
+        return self.engine.post(post_id)["platforms"][0]
+
+    def test_send_anyway_from_an_old_page_changes_nothing(self):           # X5.6, C3
+        post_id = self.unsure_post()
+        old = self.shown(post_id)["attempt"]                                # the page the person looks at
+        self.post(f"/post/{post_id}/youtube-pretend/again", {"sure": "1", "attempt": old})   # sent anyway once
+        self.settle()
+        self.assertEqual(self.videos(), 2)                                  # the first and the one the person chose
+        self.assertEqual(self.shown(post_id)["state"], "unsure")            # unclear again
+        self.assertGreater(self.shown(post_id)["attempt"], old)
+        r = self.post(f"/post/{post_id}/youtube-pretend/again", {"sure": "1", "attempt": old})   # the old page again
+        self.settle()
+        self.assertEqual((r.status_code, r.headers["Location"]), (303, f"/post/{post_id}"))
+        self.assertEqual(self.videos(), 2)                                  # no third video
+
+    def test_without_an_attempt_nothing_happens(self):                     # X5.6
+        post_id = self.unsure_post()
+        for data in ({"sure": "1"}, {"sure": "1", "attempt": "x"}, {"sure": "1", "attempt": "99"}):
+            self.assertEqual(self.post(f"/post/{post_id}/youtube-pretend/again", data).status_code, 303)
+        self.settle()
+        self.assertEqual((self.shown(post_id)["state"], self.videos()), ("unsure", 1))
+
+    def test_the_current_number_works_for_a_stopped_one_too(self):         # X5.6
+        self.behave(youtube_pretend="fail")
+        self.ready(platforms=("youtube-pretend",))
+        post_id = self.engine.post_draft()
+        self.settle()
+        self.behave(youtube_pretend="succeed")
+        self.post(f"/post/{post_id}/youtube-pretend/again", {"attempt": self.shown(post_id)["attempt"]})
+        self.settle()
+        self.assertEqual(self.shown(post_id)["state"], "done")

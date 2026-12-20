@@ -383,7 +383,7 @@ class Uploading(RealBase):
         self.test_success_without_a_video_id_is_unsure()
         self.google.answer = self.google.__class__.answer.__get__(self.google)
         post_id = 1
-        self.post(f"/post/{post_id}/youtube/again", {"sure": "1"})
+        self.post(f"/post/{post_id}/youtube/again", {"sure": "1", "attempt": self.engine.post(post_id)["platforms"][0]["attempt"]})
         self.settle()
         self.assertEqual(self.states(post_id), {"youtube": "done"})
 

@@ -359,18 +359,20 @@ class Engine:
                     ("This was not sent, because the program was closed before the upload began.", now(),
                      r["post_id"], r["platform"]))
 
-    def again(self, post_id, platform_id, sure=False):
-        """Try again. Stopped: always. Unsure: only with sure. Only one caller wins. Returns whether it started."""
+    def again(self, post_id, platform_id, sure=False, attempt=None):
+        """Try again. Stopped: always. Unsure: only with sure. Only one caller wins. Returns whether it started.
+        attempt: the number the page was showing (engine.post() gives it). An old number changes nothing."""
+        match, args = ("", ()) if attempt is None else (" AND attempt = ?", (attempt,))
+        n = 0
         if sure:
             n = self.store.execute(
-                "UPDATE sends SET state = 'sending', message = '', percent = 0, sent = 0, address = NULL, extra = '{}', updated = ? "
-                "WHERE post_id = ? AND platform = ? AND state = 'unsure'", (now(), post_id, platform_id))
-        else:
-            n = 0
+                "UPDATE sends SET state = 'sending', message = '', percent = 0, sent = 0, address = NULL, extra = '{}', "
+                "attempt = attempt + 1, updated = ? WHERE post_id = ? AND platform = ? AND state = 'unsure'" + match,
+                (now(), post_id, platform_id, *args))
         if not n:
             n = self.store.execute(
-                "UPDATE sends SET state = 'sending', message = '', updated = ? "
-                "WHERE post_id = ? AND platform = ? AND state = 'stopped'", (now(), post_id, platform_id))
+                "UPDATE sends SET state = 'sending', message = '', attempt = attempt + 1, updated = ? "
+                "WHERE post_id = ? AND platform = ? AND state = 'stopped'" + match, (now(), post_id, platform_id, *args))
         if n:
             self._start(post_id, platform_id)
         return bool(n)
@@ -444,7 +446,7 @@ class Engine:
             out.append({"id": s["platform"], "label": pl.label if pl else s["platform"],
                         "pretend": bool(pl.pretend) if pl else True, "state": s["state"], "percent": s["percent"],
                         "message": s["message"], "link": s["link"], "when": p["when_at"],
-                        "can_retry": s["state"] == "stopped", "can_send_anyway": s["state"] == "unsure"})
+                        "attempt": s["attempt"], "can_retry": s["state"] == "stopped", "can_send_anyway": s["state"] == "unsure"})
         return {"id": p["id"], "title": p["title"], "caption": p["caption"], "created": p["created"],
                 "clip": self._clip(p["clip_sha"], p["clip_name"], p["clip_size"]), "platforms": out}
 

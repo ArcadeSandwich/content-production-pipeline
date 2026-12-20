@@ -142,7 +142,9 @@ def create_app(data, port=PORT, mode="pretend", step_delay=0.15, retry_delay=1.0
 
     @app.post("/post/<int:post_id>/<platform>/again")
     def again(post_id, platform):
-        engine.again(post_id, platform, sure=request.form.get("sure") == "1")
+        # the page says which attempt it was showing; an old page (or none) changes nothing
+        engine.again(post_id, platform, sure=request.form.get("sure") == "1",
+                     attempt=request.form.get("attempt", type=int, default=-1))
         return redirect(f"/post/{post_id}", 303)
 
     # ----- the clip, in pieces -----
