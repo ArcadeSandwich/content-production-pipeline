@@ -2,6 +2,7 @@
 import http.server
 import json
 import logging
+import sqlite3
 import threading
 import time
 import urllib.parse
@@ -485,3 +486,84 @@ class LateAnswer(RealBase):
             self.get("/connection/youtube/back?" + urllib.parse.urlencode({"state": q["state"], "code": "c"}))
         self.assertFalse((self.home / "connection.json").exists())
         self.assertEqual(self.engine.notice()["kind"], "problem")
+
+
+class WritesThatFail(Base):
+    def failing(self, times=None):
+        """Store.update_send fails (disk full) for every state write, `times` times or for ever."""
+        real = self.engine.store.update_send
+        count = {"n": 0}
+        def update(post_id, platform, **values):
+            if "state" in values and (times is None or count["n"] < times):
+                count["n"] += 1
+                raise sqlite3.OperationalError("database or disk is full")
+            return real(post_id, platform, **values)
+        patch = mock.patch.object(self.engine.store, "update_send", update)
+        patch.start()
+        self.addCleanup(patch.stop)
+        return count
+
+    def test_a_last_write_that_fails_twice_is_tried_again_until_it_works(self):   # X8.4
+        self.engine.WRITE_PAUSE = 0.01
+        count = self.failing(times=5)
+        self.ready(platforms=("youtube-pretend",))
+        post_id = self.engine.post_draft()
+        self.assertEqual(self.wait_state(post_id, "done"), "done")
+        self.assertEqual(count["n"], 5)
+
+    def test_a_write_that_keeps_failing_never_holds_a_delete_up(self):     # X8.4
+        self.engine.WRITE_PAUSE = 0.2
+        count = self.failing()
+        self.ready(platforms=("youtube-pretend",))
+        post_id = self.engine.post_draft()
+        self.assertTrue(self.wait_for(lambda: count["n"] >= 2))             # it is trying
+        started = time.time()
+        self.post("/delete-everything", {"sure": "1"})
+        self.assertLess(time.time() - started, 5)
+        self.assertEqual(self.engine.history(), [])
+        self.assertTrue(self.wait_for(lambda: not self.engine._running))    # the send has ended, it is not waiting
+        self.assertEqual(self.get("/").status_code, 200)
+
+    def wait_state(self, post_id, state):
+        self.wait_for(lambda: self.engine.post(post_id)["platforms"][0]["state"] == state)
+        return self.engine.post(post_id)["platforms"][0]["state"]
+
+
+class TogetherSlowGoogleAndFailingWrites(RealBase):
+    def test_a_late_google_answer_and_a_failing_write_cannot_hold_the_delete_or_save(self):   # X8.2 + X8.4
+        self.engine.WRITE_PAUSE = 0.2
+        real = self.engine.store.update_send
+        def update(post_id, platform, **values):
+            if "state" in values:
+                raise sqlite3.OperationalError("database or disk is full")
+            return real(post_id, platform, **values)
+        patch = mock.patch.object(self.engine.store, "update_send", update)
+        patch.start()
+        self.addCleanup(patch.stop)
+        release = threading.Event()
+        self.addCleanup(release.set)
+        # a connection being made (waits for Google) while a send's last write keeps failing
+        begin = self.post("/connection/youtube/start")
+        q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(begin.headers["Location"]).query))
+        def ask(method, url, token, data, headers, form):
+            if url.startswith(youtube.CHANNEL_URL.split("?")[0]) or url == youtube.TOKEN_URL and form and \
+                    form.get("grant_type") == "authorization_code":
+                release.wait(30)
+            return 200, {}, {"access_token": "t", "refresh_token": REFRESH, "scope": " ".join(youtube.SCOPES),
+                             "items": [{"id": "UC1", "snippet": {"title": "My channel"}}]}
+        with mock.patch.object(youtube, "_ask", ask), mock.patch.object(youtube, "google", self._real_google):
+            self.ready(platforms=("youtube",))
+            self.engine.post_draft()
+            back = threading.Thread(target=lambda: self.app.test_client().get(
+                "/connection/youtube/back?" + urllib.parse.urlencode({"state": q["state"], "code": "c"}),
+                base_url=BASE), daemon=True)
+            back.start()
+            time.sleep(0.5)
+            started = time.time()
+            self.post("/delete-everything", {"sure": "1"})
+            self.assertLess(time.time() - started, 5)
+            release.set()
+            back.join(10)
+        self.assertFalse((self.home / "connection.json").exists())
+        self.assertEqual(self.engine.history(), [])
+        self.assertTrue(self.wait_for(lambda: not self.engine._running))

@@ -7,6 +7,7 @@ with uploads that were on their way, and nothing else is ever sent by itself.
 import contextlib
 import json
 import secrets
+import sqlite3
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -363,6 +364,19 @@ class Engine:
                 raise Cancelled
             return self.store.update_send(post_id, platform_id, **values)
 
+    WRITE_PAUSE = 1.0   # seconds between tries of a write that fails (disk full, file held by another program)
+
+    def _write_last(self, gen, post_id, platform_id, **values):
+        """A write that says how a send ended. If the database refuses it, it is tried again with a pause: until
+        it works, the program closes, or everything is deleted (then Cancelled). Never holds a delete up."""
+        while True:
+            try:
+                return self._write(gen, post_id, platform_id, **values)
+            except (sqlite3.Error, OSError):
+                current_app_logger().error("A write failed, trying again")
+                if self.stopping.wait(self.WRITE_PAUSE):
+                    raise Cancelled from None   # the program closes or everything is deleted: the next start goes on
+
     def _start(self, post_id, platform_id):
         key = (post_id, platform_id)
         with self._lock:
@@ -385,9 +399,9 @@ class Engine:
     def _end_badly(self, gen, post_id, platform_id, message):
         """One rule in one place: after the last piece, nothing but a clear yes gives anything else than unsure."""
         if self._reached_the_end(post_id, platform_id):
-            self._write(gen, post_id, platform_id, state="unsure", message=UNSURE_TEXT)
+            self._write_last(gen, post_id, platform_id, state="unsure", message=UNSURE_TEXT)
         else:
-            self._write(gen, post_id, platform_id, state="stopped", message=message)
+            self._write_last(gen, post_id, platform_id, state="stopped", message=message)
 
     def _send_loop(self, post_id, platform_id, gen):
         lost = 0
@@ -397,7 +411,7 @@ class Engine:
             if row is None or row["state"] != "sending":
                 return
             if platform is None:   # a platform of the other mode is never used
-                self._write(gen, post_id, platform_id, state="stopped",
+                self._write_last(gen, post_id, platform_id, state="stopped",
                             message="This platform is not available in this mode.")
                 return
             post = self.store.query("SELECT * FROM posts WHERE id = ?", (post_id,))[0]
@@ -411,12 +425,12 @@ class Engine:
                     self._end_badly(gen, post_id, platform_id,
                                     "The connection was lost. Try again: it goes on where it stopped.")
                     return
-                self._write(gen, post_id, platform_id, message="The connection was lost. Trying again.")
+                self._write_last(gen, post_id, platform_id, message="The connection was lost. Trying again.")
                 if self.stopping.wait(self.retry_delay * 2 ** min(lost - 1, 6)):
                     return
                 continue
             except Unsure:
-                self._write(gen, post_id, platform_id, state="unsure", message=UNSURE_TEXT)
+                self._write_last(gen, post_id, platform_id, state="unsure", message=UNSURE_TEXT)
                 return
             except Problem as problem:
                 self._end_badly(gen, post_id, platform_id, str(problem))
@@ -427,7 +441,7 @@ class Engine:
                 current_app_logger().error("Sending stopped: %s", type(e).__name__)
                 self._end_badly(gen, post_id, platform_id, "Something went wrong in this program. Try again.")
                 return
-            self._write(gen, post_id, platform_id, state="scheduled" if post["when_at"] else "done",
+            self._write_last(gen, post_id, platform_id, state="scheduled" if post["when_at"] else "done",
                         percent=100, message="", link=link)
             return
 
