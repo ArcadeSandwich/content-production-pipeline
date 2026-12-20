@@ -28,9 +28,16 @@ def _moment(value):
 
 @bp.app_template_filter("moment")
 def moment(value):
-    """Thursday 24 December 2026 at 18:00"""
+    """18:00 on Thursday 24 December 2026"""
     at = _moment(value)
-    return f"{at:%A} {at.day} {at:%B %Y} at {at:%H:%M}" if at else ""
+    return f"{at:%H:%M} on {at:%A} {at.day} {at:%B %Y}" if at else ""
+
+
+@bp.app_template_filter("due")
+def due(value):
+    """The moment in whole seconds, for app.js, as long as it is still to come. None once it has passed."""
+    at = _moment(value)
+    return int(at.timestamp()) if at and at > datetime.now().astimezone() else None
 
 
 @bp.app_template_filter("time_field")

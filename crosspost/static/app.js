@@ -80,7 +80,7 @@
     let tries = 0;
     const missing = async () => {
       img.hidden = true;
-      if (++tries > 10) return;
+      if (++tries > 10) { img.parentNode.textContent = 'No preview'; return; }
       await wait(1500);
       img.src = `${address}${address.includes('?') ? '&' : '?'}try=${tries}`;
     };
@@ -115,7 +115,7 @@
       if (!later()) return `${name}: posts it now. ${set}`;
       if (!canWait(box)) return `${name} can't post at a chosen time. Untick it, or choose "Now".`;
       if (!at) return `${name}: choose a date and a time.`;
-      return `${name}: gets it now as private, and makes it public on ${at}. This computer may be off once it is sent.`;
+      return `${name}: gets it now as private, and makes it public at ${at}. This computer may be off once it is sent.`;
     };
     const show = () => {
       const chosen = ticked(), timed = later();
@@ -123,7 +123,8 @@
       byId('when').hidden = !chosen.some(canWait);
       time.hidden = !timed;
       time.required = timed;
-      const at = time.value && new Intl.DateTimeFormat('en-GB', { dateStyle: 'full', timeStyle: 'short' }).format(new Date(time.value));
+      const day = time.value && new Date(time.value).toLocaleDateString('en-GB', { dateStyle: 'full' }).replace(',', '');
+      const at = day && `${time.value.slice(11, 16)} on ${day}`;   // the same words as on the post afterwards
       plan.hidden = !chosen.length;
       plan.querySelector('ul').replaceChildren(...chosen.map(box => {
         const line = document.createElement('li'); line.textContent = sentence(box, at); return line;
@@ -264,5 +265,9 @@
       }
     };
     look();
+    // A scheduled post gets other words once its time has come, also when the page is already open.
+    setInterval(() => {
+      if ([...results.querySelectorAll('[data-due]')].some(li => Date.now() >= li.dataset.due * 1000)) redraw().catch(() => {});
+    }, 3000);
   }
 })();

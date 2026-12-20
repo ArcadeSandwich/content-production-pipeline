@@ -7,7 +7,8 @@
 
 {% macro clip_facts(clip) -%}
 <div class="clip">
-  <span class="frame">{{ icon('film') }}{% if clip.picture and clip.width %}<img src="{{ clip.picture }}" alt="">{% endif %}</span>
+  {# picture_ready: true, false (it is being made) or none (there will be none) #}
+  <span class="frame">{% if clip.picture_ready is none %}<span class="small">No preview</span>{% else %}{{ icon('film') }}<img src="{{ clip.picture }}" alt="">{% endif %}</span>
   <div class="what"><strong>{{ clip.name }}</strong>
     <p class="muted small">{{ clip.seconds|duration if clip.seconds }}{{ ' · ' if clip.seconds and clip.width }}{% if clip.width %}{{ clip.width }} × {{ clip.height }}{% endif %}</p></div>
   {{ caller() if caller }}

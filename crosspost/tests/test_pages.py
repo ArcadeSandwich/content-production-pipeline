@@ -47,7 +47,7 @@ class Core:
     def post(self, id): return next((p for p in self.posts if p["id"] == id), None)
 
 
-CLIP = {"name": "Beach.mp4", "seconds": 75, "width": 1080, "height": 1920, "picture": "/clip/picture"}
+CLIP = {"name": "Beach.mp4", "seconds": 75, "width": 1080, "height": 1920, "picture": "/clip/picture", "picture_ready": True}
 
 
 def a_post(*results, id=3, **more):
@@ -186,13 +186,20 @@ class Pages(unittest.TestCase):
     def test_without_ffmpeg_one_sentence_says_what_is_missing(self):
         self.core.now["clip"] = CLIP
         self.assertNotIn("FFmpeg", self.page("/"))
-        unknown = {**CLIP, "seconds": 0, "width": 0, "height": 0}
+        unknown = {**CLIP, "seconds": None, "width": None, "height": None, "picture_ready": None}
         self.core.now["clip"], self.core.posts = unknown, [a_post(result("a", "A", "done"), clip=unknown)]
         text = self.page("/")
         self.assertEqual(text.count("FFmpeg"), 1)
-        self.assertNotIn("<img", text)   # it would never come
-        self.assertNotIn("0 × 0", text)
+        self.assertNotIn("None", text)
         self.assertNotIn("FFmpeg", self.page("/post/3"))
+        for address in ("/", "/post/3"):
+            self.assertIn("No preview", self.page(address))
+            self.assertNotIn("<img", self.page(address))   # it would never come
+
+    def test_a_picture_that_is_still_being_made_is_waited_for(self):
+        self.core.now["clip"] = {**CLIP, "picture_ready": False}
+        self.assertIn('<img src="/clip/picture"', self.page("/"))
+        self.assertNotIn("No preview", self.page("/"))
 
     def test_settings_of_a_platform_show_only_when_it_is_ticked(self):
         self.core.now["platforms"] = {"two": {}}
@@ -210,7 +217,7 @@ class Pages(unittest.TestCase):
     # ----- one post -----
     def test_each_platform_has_its_own_result(self):
         self.core.posts = [a_post(result("a", "A", "sending", percent=42, message="Connection lost. Trying again."), result("b", "B", "stopped", message="The clip is too long."),
-                                  result("c", "C", "unsure"), result("d", "D", "done", pretend=False, link="https://example.org/d"), result("e", "E", "scheduled", when="2026-12-24T18:00"))]
+                                  result("c", "C", "unsure"), result("d", "D", "done", pretend=False, link="https://example.org/d"), result("e", "E", "scheduled", when="2999-12-24T18:00"))]
         text = self.page("/post/3")
         rows = {a["data-platform"]: a["data-state"] for a in Read(text).all("li")}
         self.assertEqual(rows, {"a": "sending", "b": "stopped", "c": "unsure", "d": "done", "e": "scheduled"})
@@ -224,11 +231,23 @@ class Pages(unittest.TestCase):
         self.assertIn('data-confirm="Send it once more to C?"', c)
         self.assertNotIn('name="sure"', c)   # only a yes adds it
         self.assertIn('href="https://example.org/d" target="_blank" rel="noopener noreferrer"', d)
-        self.assertIn("Thursday 24 December 2026 at 18:00", e)
+        self.assertIn("E makes it public at <strong>18:00 on Tuesday 24 December 2999</strong>", e)
         for row in (a, d, e):
             self.assertNotIn("/again", row)
         for row in (a, b, c, e):
             self.assertIn('class="tag">Pretend', row)
+
+    def test_a_scheduled_post_before_and_after_its_time(self):
+        link = "https://example.org/e"
+        for pretend in (False, True):
+            for when, right, wrong in (("2999-12-24T18:00", "E makes it public at", "was set"), ("2001-12-24T18:00", "It was set to go public at", "makes it public")):
+                self.core.posts = [a_post(result("e", "E", "scheduled", when=when, pretend=pretend, link=link))]
+                text = self.page("/post/3")
+                self.assertIn(right, text)
+                self.assertNotIn(wrong, text)
+                self.assertEqual("data-due" in text, when > "2900")   # then app.js looks again at that moment
+                self.assertEqual(link in text, not pretend)
+                self.assertEqual('class="tag">Pretend' in text, pretend)
 
     def test_a_pretend_post_has_nothing_to_open(self):
         self.core.posts = [a_post(result("d", "D", "done", link="https://pretend.invalid/d"))]

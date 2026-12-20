@@ -13,13 +13,14 @@
   <p class="sr-only" id="news" role="status"></p>
   <ul class="results" id="results" data-address="/post/{{ post.id }}/state">
     {% for p in post.platforms %}
-    <li data-platform="{{ p.id }}" data-state="{{ p.state }}" data-says="{{ p.label }}: {{ STATES[p.state] }}">
+    <li data-platform="{{ p.id }}" data-state="{{ p.state }}" data-says="{{ p.label }}: {{ STATES[p.state] }}" {% if p.state == 'scheduled' and p.when|due %}data-due="{{ p.when|due }}"{% endif %}>
       <div class="head"><h3>{{ p.label }}</h3><span class="status s-{{ p.state }}">{{ STATES[p.state] }}</span>{% if p.pretend %}<span class="tag">Pretend</span>{% endif %}</div>
       {% if p.state == 'sending' %}
       <progress max="100" value="{{ p.percent or 0 }}" aria-label="{{ p.label }}"></progress>
       <p class="muted small" data-percent>{{ p.percent or 0 }}% sent</p>
       {% elif p.state == 'scheduled' and p.when %}
-      <p>It becomes public on <strong>{{ p.when|moment }}</strong>. This computer may be off by then.</p>
+      {% if p.when|due %}<p>{{ p.label }} makes it public at <strong>{{ p.when|moment }}</strong>. This computer may be off by then.</p>
+      {% else %}<p>It was set to go public at <strong>{{ p.when|moment }}</strong>.</p>{% endif %}
       {% endif %}
       <p data-message {{ 'hidden' if not p.message }}>{{ p.message or '' }}</p>
       {% if p.state == 'unsure' %}<p>It may be posted, or it may not. Crosspost does not send it again by itself.</p>{% endif %}
