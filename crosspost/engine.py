@@ -144,6 +144,7 @@ class Engine:
         self.store = Store(folder)
         self.home = self.store.folder
         self._notice = None
+        self._settle_lock = threading.RLock()
         self.gate = Gate()
         self.generation = 0   # a send of an older generation never writes again
         self._wlock = threading.Lock()
@@ -283,6 +284,12 @@ class Engine:
         fields (title, caption, platforms, later, when) are what the page shows: they are saved and posted in
         that same step, so two tabs can't mix their texts. clip: the clip the page shows; another one is Changed."""
         fields = fields or {}
+        with self._settle_lock:   # a delete that was not finished is settled before anything new is made
+            if not self._settle():
+                raise Problem(self.STILL_DELETING)
+            return self._post_draft(token, fields, clip)
+
+    def _post_draft(self, token, fields, clip):
         con = self.store.connect()
         try:
             con.execute("BEGIN IMMEDIATE")
@@ -474,13 +481,26 @@ class Engine:
             raise box["failed"]
         return box.get("done")
 
-    def _mark(self, mode=None):
-        """One mark per mode: a mode's mark only goes away when that mode's database is gone or its rows are changed."""
-        return self.store.folder.parent / f"deleting-{mode or self.mode}.mark"
+    SETTLED = "settled-marks"
+    STILL_DELETING = "The program is still finishing the delete. Try again in a moment."
 
-    def _stop_rows(self):
-        """Every send that is on its way becomes stopped, or unsure if its last piece was on its way, so that
-        no start finishes it. True when it worked (also when there was nothing to change)."""
+    def _marks(self, mode=None):
+        """The marks of a delete that may not be finished, for one mode: {id: file}. Every delete makes new ones."""
+        root = self.store.folder.parent
+        mode = mode or self.mode
+        return {f.name[len(f"deleting-{mode}-"):-len(".mark")]: f for f in root.glob(f"deleting-{mode}-*.mark")}
+
+    @staticmethod
+    def _forget(files):
+        for f in files:
+            try:
+                f.unlink(missing_ok=True)
+            except OSError:
+                pass   # held open by another program: harmless, its id is saved as settled
+
+    def _settle_rows(self, ids):
+        """In ONE transaction: every send that is on its way becomes stopped (unsure if its last piece was on its
+        way), so that no start finishes it, and these mark ids are saved as settled. True when it worked."""
         def work():
             con = sqlite3.connect(self.store.folder / "app.db", timeout=self.DB_WAIT - 0.5, isolation_level=None)
             try:
@@ -491,6 +511,10 @@ class Engine:
                     con.execute("UPDATE sends SET state = ?, message = ?, updated = ? WHERE post_id = ? AND platform = ?",
                                 ("unsure" if last else "stopped", UNSURE_TEXT if last else
                                  "This was stopped because everything was being deleted.", now(), post_id, platform))
+                row = con.execute("SELECT value FROM settings WHERE key = ?", (self.SETTLED,)).fetchone()
+                saved = json.loads(row[0]) if row else []
+                con.execute("INSERT INTO settings VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+                            (self.SETTLED, json.dumps((saved + [i for i in sorted(ids) if i not in saved])[-100:])))
                 con.execute("COMMIT")
             finally:
                 con.close()
@@ -500,12 +524,27 @@ class Engine:
         except (sqlite3.Error, OSError, ValueError):
             return False
 
+    def _settle(self):
+        """Before anything new is sent: marks of an unfinished delete are settled (old rows stopped, ids saved),
+        then their files are removed (an error there is ignored). False = it could not be done: send nothing."""
+        with self._settle_lock:
+            marks = self._marks()
+            if not marks:
+                return True
+            try:
+                saved = set(self._limited(lambda: self.store.setting(self.SETTLED, [])))
+            except sqlite3.Error:
+                saved = None
+            if saved is None or set(marks) - saved:
+                if not self._settle_rows(set(marks)):
+                    return False
+            self._forget(marks.values())
+            return True
+
     def resume(self):
         """After a restart: only uploads that were on their way go on. A delete that was not finished
         (its mark is there) sends nothing: it first stops those uploads for good."""
-        if self._mark().exists():
-            if self._stop_rows():
-                self._mark().unlink(missing_ok=True)
+        if not self._settle():   # a delete that was not finished: its uploads are stopped for good first
             return
         for r in self.store.query("SELECT post_id, platform, address FROM sends WHERE state = 'sending'"):
             with self._lock:
@@ -525,6 +564,8 @@ class Engine:
         """Try again. Stopped: always. Unsure: only with sure. Only one caller wins. Returns whether it started.
         attempt: the number the page was showing (engine.post() gives it). An old number changes nothing."""
         match, args = ("", ()) if attempt is None else (" AND attempt = ?", (attempt,))
+        if not self._settle():
+            raise Problem(self.STILL_DELETING)
         n = 0
         if sure:
             n = self.store.execute(
@@ -572,10 +613,13 @@ class Engine:
         for p in self.platforms():
             p.cancel()   # first of all: whatever waits for a platform ends now, so nothing holds the gate up
         with self.gate.exclusive():
+            ids = secrets.token_hex(4)   # a new id for every delete, so a mark that is held open is never overwritten
+            made = [root / f"deleting-{m}-{ids}.mark" for m in ("pretend", "real")]
             try:   # first a small mark: if the database can't be written now, the next start still knows
-                for m in ("pretend", "real"):
-                    self._mark(m).write_text("deleting")
+                for f in made:
+                    f.write_text("deleting")
             except OSError:
+                self._forget(made)
                 return ["everything (the delete could not begin)"], False
             try:
                 maybe = any(json.loads(r["extra"] or "{}").get("finishing") for r in self._limited(
@@ -585,7 +629,8 @@ class Engine:
             with self._wlock:
                 self.generation += 1   # every running send is now of an ended generation: it never writes again
             alive = self.stop_all()
-            rows_safe = self._stop_rows()   # no start may finish an upload that was on its way
+            with self._settle_lock:
+                rows_safe = self._settle_rows(set(self._marks()))   # no start may finish an upload that was on its way
             previews.halt()
             try:
                 words = []
@@ -606,15 +651,18 @@ class Engine:
                 other = "real" if self.mode == "pretend" else "pretend"   # never read or written from here
                 rows_safe = rows_safe or gone(self.mode)   # the rows are changed or gone
                 if gone(other):
-                    self._mark(other).unlink(missing_ok=True)   # else it stays: that mode stops the rows at its next start
+                    self._forget(self._marks(other).values())   # else it stays: that mode settles it at its next start
+                own = set(self._marks())
                 try:
                     self.store = self._limited(lambda: Store(root / self.mode))   # an empty start for the next post
+                    if rows_safe:   # marks that can't be removed are settled in the new store
+                        self._limited(lambda: self.store.set_setting(self.SETTLED, sorted(own)))
                 except (sqlite3.Error, OSError):
                     left.append("the history")   # the old one stays in use until the other program lets go
                 if alive:
                     left.append("an upload that is still stopping")
                 if rows_safe:
-                    self._mark().unlink(missing_ok=True)
+                    self._forget(self._marks().values())
                 return list(dict.fromkeys(left + words)), maybe
             finally:
                 previews.go()

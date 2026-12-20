@@ -89,7 +89,7 @@ class Held(Base):
 
     def test_the_mark_goes_away_when_it_worked(self):                      # X9.1
         self.delete_then_restart()
-        self.assertFalse((self.data / "deleting-pretend.mark").exists())
+        self.assertEqual(list(self.data.glob("deleting-*.mark")), [])
 
     def test_if_not_even_the_mark_can_be_written_nothing_is_deleted(self):   # X9.1
         with mock.patch("pathlib.Path.write_text", side_effect=OSError("disk full")):
@@ -192,8 +192,8 @@ class OtherMode(Base):
         self.addCleanup(engine.stop_all)
         left, _ = engine.delete_everything()
         self.assertIn("the history", left)
-        self.assertTrue((tmp / f"deleting-{other}.mark").exists())          # the other mode's mark stays
-        self.assertFalse((tmp / f"deleting-{running}.mark").exists())       # its own went with its rows
+        self.assertEqual(len(list(tmp.glob(f"deleting-{other}-*.mark"))), 1)   # the other mode's mark stays
+        self.assertEqual(list(tmp.glob(f"deleting-{running}-*.mark")), [])  # its own went with its rows
         self.assertEqual(sqlite_state(tmp / other / "app.db"), "sending")    # pretend never touched real (and back)
         held.close()
         sends = []
@@ -202,7 +202,7 @@ class OtherMode(Base):
         time.sleep(0.4)
         rows = again.extensions["crosspost"].store.query("SELECT state FROM sends")
         self.assertEqual([r["state"] for r in rows], ["stopped"])            # stopped first: nothing was sent
-        self.assertFalse((tmp / f"deleting-{other}.mark").exists())
+        self.assertEqual(list(tmp.glob(f"deleting-{other}-*.mark")), [])
 
 
 def sqlite_state(path):
@@ -211,3 +211,59 @@ def sqlite_state(path):
         return con.execute("SELECT state FROM sends").fetchone()[0]
     finally:
         con.close()
+
+
+class LeftOverMarks(Held):
+    """X9.5-7: a mark that is left over is settled before anything new is sent; a mark held open does no harm."""
+    def new_post_then_restart(self):
+        Stuck.started = threading.Event()
+        self.ready(platforms=("stuck-pretend",))
+        second = self.engine.post_draft()
+        self.assertTrue(Stuck.started.wait(5))
+        old_rows = self.engine.store.query("SELECT post_id, state FROM sends ORDER BY post_id")
+        self.assertEqual([(r["post_id"], r["state"]) for r in old_rows][-1], (second, "sending"))
+        calls = list(Stuck.calls)
+        again = create_app(self.data, step_delay=0, retry_delay=0.001, resume=True)   # restart mid-upload
+        self.addCleanup(again.extensions["crosspost"].stop_all)
+        time.sleep(0.5)
+        new_calls = Stuck.calls[len(calls):]
+        self.assertEqual(new_calls, [second])                               # the new post goes on, the old one doesn't
+        states = {r["post_id"]: r["state"] for r in again.extensions["crosspost"].store.query(
+            "SELECT post_id, state FROM sends")}
+        self.assertEqual(states[second], "sending")
+        self.assertNotEqual(states.get(1), "sending")
+
+    def test_a_left_over_mark_does_not_stop_the_next_post(self):           # X9.5
+        lock = sqlite3.connect(self.data / "pretend" / "app.db", isolation_level=None)
+        lock.execute("BEGIN IMMEDIATE")
+        self.delete_then_restart_no_restart()
+        self.assertEqual(len(list(self.data.glob("deleting-pretend-*.mark"))), 1)   # the delete could not settle
+        with self.assertRaises(Exception) as e:                             # and nothing new is sent meanwhile
+            self.engine.post_draft()
+        self.assertIn("still finishing the delete", str(e.exception))
+        lock.execute("ROLLBACK")
+        lock.close()
+        self.new_post_then_restart()
+        self.assertEqual(list(self.data.glob("deleting-pretend-*.mark")), [])
+
+    def delete_then_restart_no_restart(self):
+        r = self.post("/delete-everything", {"sure": "1"})
+        self.assertIn("history", r.headers["Location"])
+
+    def test_a_mark_held_open_does_no_harm_also_two_of_them(self):         # X9.6, X9.7
+        extra = self.data / "deleting-pretend-aaaa1111.mark"                # an older one that was never settled
+        extra.write_text("deleting")
+        held = []
+        real_unlink = type(extra).unlink
+        def unlink(path, *a, **k):
+            if path.name.startswith("deleting-"):
+                raise PermissionError("held open by another program")
+            return real_unlink(path, *a, **k)
+        with mock.patch("pathlib.Path.unlink", unlink):
+            r = self.post("/delete-everything", {"sure": "1"})              # no 500
+            self.assertEqual(r.status_code, 303)
+            self.assertGreaterEqual(len(list(self.data.glob("deleting-pretend-*.mark"))), 2)   # they can't be removed
+            self.assertEqual(self.get("/").status_code, 200)
+            self.new_post_then_restart()                                    # and a start does not fail either
+        saved = self.engine.store.setting("settled-marks", [])
+        self.assertIn("aaaa1111", saved)
