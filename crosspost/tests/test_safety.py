@@ -90,6 +90,15 @@ class Safety(Base):
                         headers={"Origin": "http://evil.test"})
         self.assertEqual(r.status_code, 403)
 
+    def test_referrer_policy_lets_forms_send_their_origin(self):
+        """With no-referrer Chrome sends "Origin: null" with a form, and the Origin check refuses it."""
+        policy = self.get("/").headers["Referrer-Policy"]
+        self.assertIn(policy, ("same-origin", "strict-origin-when-cross-origin"))
+        self.assertNotEqual(policy, "no-referrer")
+        r = self.c.post("/settings/pretend", data={"form_key": self.key, "platform": "youtube-pretend",
+                                                   "behaviour": "fail"}, base_url=BASE, headers={"Origin": "null"})
+        self.assertEqual(r.status_code, 403)   # the check stays strict
+
     def test_strict_content_security_policy(self):
         csp = self.get("/").headers["Content-Security-Policy"]
         self.assertIn("script-src 'self'", csp)

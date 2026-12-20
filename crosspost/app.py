@@ -58,7 +58,7 @@ def create_app(data, port=PORT, mode="pretend", step_delay=0.15, retry_delay=1.0
     def headers(r):
         r.headers["Content-Security-Policy"] = CSP
         r.headers["X-Content-Type-Options"] = "nosniff"
-        r.headers["Referrer-Policy"] = "no-referrer"
+        r.headers["Referrer-Policy"] = "same-origin"
         r.headers["Cache-Control"] = "no-store"
         return r
 
