@@ -147,3 +147,64 @@ class RealFlag(Base):
             self.assertIn("already running in", out.getvalue())
             self.assertEqual(len(start.current), before + 1)
             start.current[before].shutdown()
+
+
+class OneCopy(Base):
+    """X5.4: the port and a lock on the data folder come first; only then anything is sent."""
+    def run_main(self, port, data, *flags):
+        before = len(start.current)
+        threading.Thread(target=start.main, args=(["--port", str(port), "--data", str(data), "--no-browser", *flags],),
+                         daemon=True).start()
+        self.assertTrue(self.wait_for(lambda: start.running(port)))
+        self.addCleanup(start.current[before].shutdown)
+
+    def test_a_busy_port_touches_nothing_and_sends_nothing(self):
+        data = self.data / "other"
+        first = Base.__new__(Base)
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            s.listen()
+            port = s.getsockname()[1]
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(start.main(["--port", str(port), "--data", str(data), "--no-browser"]), 2)
+        self.assertFalse(data.exists())                                     # not even the folder was made
+
+    def test_resume_comes_after_the_port_and_the_lock(self):
+        calls = []
+        from crosspost.engine import Engine
+        real = Engine.resume
+        with mock.patch.object(Engine, "resume", lambda self: (calls.append((self.data / "x" / "running.lock").exists()), real(self))), \
+                mock.patch.object(start, "running", wraps=start.running):
+            port = free_port()
+            self.run_main(port, self.data / "x")
+        self.assertEqual(calls, [True])                                     # the lock was already held
+
+    def test_second_copy_on_the_same_data_opens_the_running_one(self):
+        port, port2, data = free_port(), free_port(), self.data / "same"
+        self.run_main(port, data)
+        opened = []
+        with mock.patch.object(start.webbrowser, "open", side_effect=opened.append):
+            before = len(start.current)
+            self.assertEqual(start.main(["--port", str(port2), "--data", str(data)]), 0)
+        self.assertEqual(opened, [f"http://127.0.0.1:{port}/"])
+        self.assertEqual(len(start.current), before)                        # no second program
+        self.assertIsNone(start.running(port2))
+
+    def test_second_copy_says_so_when_the_first_cannot_be_found(self):
+        port, port2, data = free_port(), free_port(), self.data / "same"
+        self.run_main(port, data)
+        (data / "running.json").write_text(json.dumps({"port": free_port(), "mode": "pretend"}))
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(start.main(["--port", str(port2), "--data", str(data), "--no-browser"]), 2)
+        self.assertIn("already running with this data folder", out.getvalue())
+
+    def test_the_lock_is_gone_when_the_process_ends(self):
+        data = self.data / "gone"
+        lock = start.hold_folder(data, 1, "pretend")
+        self.assertIsNotNone(lock)
+        self.assertIsNone(start.hold_folder(data, 2, "pretend"))
+        lock.close()
+        again = start.hold_folder(data, 3, "pretend")
+        self.assertIsNotNone(again)
+        again.close()
