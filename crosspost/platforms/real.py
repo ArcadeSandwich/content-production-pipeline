@@ -1,1 +1,2 @@
-"""Real platforms (X3). None yet: pretend mode is the only mode."""
+"""Real platforms. They register themselves when this is imported."""
+from . import youtube  # noqa: F401

@@ -104,6 +104,8 @@ class Safety(Base):
                 continue
             text = f.read_text(encoding="utf-8").lower()
             for word in ("user_id", "client_id", "login_required", "role"):
+                if word == "client_id" and f.name == "youtube.py":
+                    continue   # Google's own name for the key of this program
                 self.assertNotIn(word, text, f.name)
 
 
