@@ -57,8 +57,10 @@ def create_app(data, port=PORT, mode="pretend", step_delay=0.15, retry_delay=1.0
     @app.before_request
     def gate_in():
         """Everything that writes runs under the shared gate; deleting everything waits for all of it."""
-        if request.method not in ("GET", "HEAD") and request.endpoint != "delete_everything" or \
-                request.endpoint == "connection_back":
+        # not the two that wait for Google (the way back and the disconnect): a slow Google must not hold deleting up.
+        # What they save is guarded by the platform itself: an answer after a delete saves nothing.
+        if request.method not in ("GET", "HEAD") and request.endpoint not in (
+                "delete_everything", "connection_end"):
             g.held = engine.gate.shared()
             g.held.__enter__()
 

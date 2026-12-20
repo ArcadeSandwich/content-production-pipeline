@@ -9,7 +9,7 @@ from unittest import mock
 
 from crosspost import platforms
 from crosspost.platforms import Lost, Platform, Problem, pretend, youtube
-from .helpers import Base
+from .helpers import BASE, Base
 from .real_helpers import REFRESH, PretendGoogle, RealBase
 
 
@@ -376,3 +376,112 @@ class Guards(RealBase):
         for secret in (REFRESH, "one-hour", "My channel", "UC1", "test-secret", "googleapis.com/upload", "code=bad", "bad"):
             self.assertNotIn(secret, everything)
         self.assertTrue(records)                                            # something was logged: the check is real
+
+
+class SlowGoogle(RealBase):
+    """X8.2: a Google that does not answer must not hold deleting up, and a late answer saves nothing."""
+    connected = False
+
+    def slow(self, release):
+        def ask(method, url, token, data, headers, form):
+            release.wait(30)
+            return 200, {}, {"access_token": "t", "refresh_token": REFRESH, "scope": " ".join(youtube.SCOPES),
+                             "items": [{"id": "UC1", "snippet": {"title": "My channel"}}]}
+        patch = mock.patch.object(youtube, "_ask", ask)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.addCleanup(release.set)
+        real = mock.patch.object(youtube, "google", self._real_google)
+        real.start()
+        self.addCleanup(real.stop)
+
+    def begin_and_come_back_in_a_thread(self):
+        r = self.post("/connection/youtube/start")
+        q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(r.headers["Location"]).query))
+        out = []
+        t = threading.Thread(target=lambda: out.append(self.app.test_client().get(
+            "/connection/youtube/back?" + urllib.parse.urlencode({"state": q["state"], "code": "c"}),
+            base_url=BASE)), daemon=True)
+        t.start()
+        time.sleep(0.5)
+        return t, out
+
+    def test_a_slow_google_does_not_hold_deleting_and_a_late_answer_saves_nothing(self):   # X8.2
+        release = threading.Event()
+        self.slow(release)
+        t, out = self.begin_and_come_back_in_a_thread()
+        started = time.time()
+        self.post("/delete-everything", {"sure": "1"})
+        self.assertLess(time.time() - started, 5)                           # not up to 300 s
+        release.set()
+        t.join(10)
+        self.assertFalse((self.home / "connection.json").exists())          # the late answer saved nothing
+        self.assertEqual(self.engine.notice()["kind"], "problem")
+        self.assertEqual(self.get("/").status_code, 200)
+
+    def test_a_slow_disconnect_does_not_hold_deleting_up(self):            # X8.2
+        youtube._save(self.home, {"channel_id": "UC1", "channel": "My channel", "refresh_token": REFRESH,
+                                  "connected": "2026-12-19T00:00:00+00:00", "ended": False})
+        release = threading.Event()
+        self.slow(release)
+        t = threading.Thread(target=lambda: self.app.test_client().post(
+            "/connection/youtube/end", data={"form_key": self.key}, base_url=BASE), daemon=True)
+        t.start()
+        time.sleep(0.5)
+        started = time.time()
+        self.post("/delete-everything", {"sure": "1"})
+        self.assertLess(time.time() - started, 5)
+        release.set()
+        t.join(10)
+        self.assertFalse((self.home / "connection.json").exists())
+
+
+class WaitsForPlatform(pretend.Pretend):
+    """A platform whose check waits for the platform until it is told to cut the connection."""
+    id, label = "waiting-pretend", "Waiting (pretend)"
+    cut, inside = threading.Event(), threading.Event()
+
+    def check(self, post, options, clip, when):
+        WaitsForPlatform.inside.set()
+        if not WaitsForPlatform.cut.wait(20):
+            raise Problem("never cut")
+        raise Problem("The connection was cut.")
+
+    def cancel(self):
+        WaitsForPlatform.cut.set()
+
+
+class SlowRequestsAndDelete(Base):
+    def setUp(self):
+        WaitsForPlatform.cut, WaitsForPlatform.inside = threading.Event(), threading.Event()
+        platforms.register(WaitsForPlatform)
+        self.addCleanup(platforms.unregister, WaitsForPlatform)
+        super().setUp()
+        self.addCleanup(WaitsForPlatform.cut.set)
+
+    def test_a_request_waiting_for_a_platform_does_not_hold_the_delete(self):    # X8.2
+        self.ready(platforms=("waiting-pretend",))
+        t = threading.Thread(target=lambda: self.post("/post", {"draft": self.draft_id()}), daemon=True)
+        t.start()                                                            # holds the gate while it waits
+        self.assertTrue(WaitsForPlatform.inside.wait(5))
+        started = time.time()
+        self.post("/delete-everything", {"sure": "1"})
+        self.assertLess(time.time() - started, 5)
+        t.join(5)
+
+
+class LateAnswer(RealBase):
+    connected = False
+
+    def test_an_answer_that_comes_after_a_delete_saves_nothing(self):      # X8.2, the moment after the answer
+        r = self.post("/connection/youtube/start")
+        q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(r.headers["Location"]).query))
+        real_channel = youtube._channel
+        def channel_then_a_delete(token):
+            answer = real_channel(token)
+            youtube.cut_connections()                                        # a delete began just now
+            return answer
+        with mock.patch.object(youtube, "_channel", channel_then_a_delete):
+            self.get("/connection/youtube/back?" + urllib.parse.urlencode({"state": q["state"], "code": "c"}))
+        self.assertFalse((self.home / "connection.json").exists())
+        self.assertEqual(self.engine.notice()["kind"], "problem")

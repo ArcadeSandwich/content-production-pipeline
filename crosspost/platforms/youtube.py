@@ -105,9 +105,10 @@ _opener = urllib.request.build_opener(_NoRedirects, _PlainHandler, _SecureHandle
 def cut_connections():
     """Cuts every connection that waits for Google right now (a piece may take minutes to answer)."""
     global _epoch
-    with _live_lock:
-        _epoch += 1
-        socks = list(_live)
+    with _lock:   # a connection being saved right now is finished first; any later one sees the new number
+        with _live_lock:
+            _epoch += 1
+            socks = list(_live)
     for sock in socks:
         try:
             sock.shutdown(socket.SHUT_RDWR)
@@ -245,6 +246,7 @@ def access_token(home):
     if have is None or have.get("ended"):
         raise Problem("YouTube is not connected. Connect it first.")
     key = _need_key(home)
+    began = _epoch
     status, _, answer = google("POST", TOKEN_URL, form={
         "grant_type": "refresh_token", "refresh_token": have["refresh_token"],
         "client_id": key["client_id"], "client_secret": key["client_secret"]})
@@ -253,7 +255,8 @@ def access_token(home):
     log.warning("Google gave no new token: %s %s", status, _reason(answer))
     if answer.get("error") == "invalid_grant":
         with _lock:
-            _save(home, {**have, "ended": True})
+            if _epoch == began:   # after a delete there is nothing to mark
+                _save(home, {**have, "ended": True})
         raise Ended("Google ended the connection. Connect YouTube again.")
     raise Lost("no new token")
 
@@ -340,6 +343,7 @@ class YouTube(Platform):
                           "YouTube again.") from None
 
     def _back(self, connect, started, args, key):
+        began = _epoch
         status, _, answer = google("POST", TOKEN_URL, form={
             "grant_type": "authorization_code", "code": args.get("code", ""), "code_verifier": started["verifier"],
             "redirect_uri": started["address"], "client_id": key["client_id"], "client_secret": key["client_secret"]})
@@ -352,6 +356,9 @@ class YouTube(Platform):
             raise Problem("Google gave permission for one hour only. Press Connect YouTube to try again.")
         channel_id, channel = _channel(answer["access_token"])
         with _lock:
+            if _epoch != began:   # everything was deleted (or stopped) while Google was answering
+                raise Problem("The program was told to delete everything while this was connecting, so nothing "
+                              "was saved. Press Connect YouTube again if you still want it.")
             _save(connect.home, {"channel_id": channel_id, "channel": channel,
                                  "refresh_token": answer["refresh_token"], "ended": False,
                                  "connected": time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())})

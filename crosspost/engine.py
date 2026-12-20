@@ -500,6 +500,8 @@ class Engine:
         The originals and videos already posted are not ours to delete; the pretend side stays."""
         import shutil
         root = self.store.folder.parent
+        for p in self.platforms():
+            p.cancel()   # first of all: whatever waits for a platform ends now, so nothing holds the gate up
         with self.gate.exclusive():
             maybe = any(json.loads(r["extra"] or "{}").get("finishing")
                         for r in self.store.query("SELECT extra FROM sends WHERE state = 'sending'"))
