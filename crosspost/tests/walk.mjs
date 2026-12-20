@@ -161,6 +161,10 @@ try {
   check(await a.js(`document.querySelector('${row(1)} form') === null && document.querySelector('${row(2)} form') !== null`), 'only the one that failed can be tried again');
   await a.picture('2-post.png');
   await behave(2, 'succeed');
+  // Chrome drops the second of two quick sends by itself, so this counts inside the page
+  check(await b.js(`(() => { let n = 0; document.addEventListener('submit', e => { if (!e.defaultPrevented) n++; });
+    const button = document.querySelector('.results li:nth-child(2) button'), form = button.form; button.click(); button.click(); form.requestSubmit(); return n; })()`) === 1, 'a form is sent once, however often it is pressed');
+  await sleep(300);
   await a.click(`${row(2)} button`, 2); await a.until(`${states} === 'done,done'`, 'trying again finishes it');
   check(times('/again') === 1, 'trying again is sent once, also with a double click', times('/again'));
   await b.go('/history'); check(await b.js(`document.querySelectorAll('.postrow').length`) === 1, 'one post in the history');
