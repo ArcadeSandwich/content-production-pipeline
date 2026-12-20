@@ -61,11 +61,11 @@ except ImportError:   # the core is not in this branch yet
         pages = importlib.import_module("crosspost.pages")
 
 
-def make_app(pretend=True):
+def make_app(pretend=True, notice=None):
     """The pages in a program as strict as the real one."""
     app = Flask("crosspost", root_path=str(HERE), static_folder=None)
     app.register_blueprint(pages.bp)
-    app.context_processor(lambda: {"form_key": lambda: "the-form-key", "pretend": pretend})
+    app.context_processor(lambda: {"form_key": lambda: "the-form-key", "pretend": pretend, "media_notice": lambda: notice})
     return app
 
 
@@ -184,8 +184,8 @@ class Pages(unittest.TestCase):
         self.assertIn('data-says="Tags" maxlength="500" value="sea"', text)
 
     def test_without_ffmpeg_one_sentence_says_what_is_missing(self):
-        self.core.now["clip"] = CLIP
-        self.assertNotIn("FFmpeg", self.page("/"))
+        self.assertNotIn("media-notice", self.page("/"))
+        self.web = make_app(notice="FFmpeg is missing. Posting works without it.").test_client()
         unknown = {**CLIP, "seconds": None, "width": None, "height": None, "picture_ready": None}
         self.core.now["clip"], self.core.posts = unknown, [a_post(result("a", "A", "done"), clip=unknown)]
         text = self.page("/")

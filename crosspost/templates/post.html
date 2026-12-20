@@ -46,7 +46,7 @@
 </section>
 
 <section class="card" aria-labelledby="what-title">
-  <div class="cardhead"><h2 id="what-title">{{ icon('film') }}What was posted</h2></div>
+  <div class="cardhead"><h2 id="what-title">{{ icon('film') }}What you sent</h2></div>
   {{ clip_facts(post.clip) if post.clip }}
   {% if post.caption %}<p class="caption">{{ post.caption }}</p>{% else %}<p class="muted">No caption.</p>{% endif %}
 </section>

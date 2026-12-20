@@ -14,14 +14,12 @@
   {% call clip_facts(draft.clip) %}
   <button type="button" class="outline sm" id="remove">{{ icon('trash') }}Remove clip</button>
   {% endcall %}
-  {% if not draft.clip.width %}
-  <p class="muted small" id="no-facts">There is no picture or length for this clip. Crosspost only has them when the free program FFmpeg is on this computer. You can post without it.</p>
-  {% endif %}
   {% else %}
   <label>Video file <input type="file" accept="video/*" id="file"></label>
   <progress id="clip-bar" max="100" value="0" aria-label="Copying the clip" hidden></progress>
   {% endif %}
   <p class="small says" id="clip-says" role="status"></p>
+  {% if media_notice() %}<p class="muted small" id="media-notice">{{ media_notice() }}</p>{% endif %}
 </section>
 
 <form method="post" action="/post" id="draft" autocomplete="off">
