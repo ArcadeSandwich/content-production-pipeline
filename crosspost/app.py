@@ -65,6 +65,13 @@ def create_app(data, port=PORT, mode="pretend", step_delay=0.15, retry_delay=1.0
         return {"form_key": lambda: app.config["FORM_KEY"], "pretend": engine.mode == "pretend",
                 "platforms": engine.info}
 
+    @app.errorhandler(Exception)
+    def broke(e):
+        from werkzeug.exceptions import HTTPException
+        if isinstance(e, HTTPException):
+            return e
+        return jsonify(problem="Something went wrong in this program."), 500   # logged nowhere: it could hold private text
+
     @app.errorhandler(Problem)
     def problem(e):
         return jsonify(problem=str(e)), 400

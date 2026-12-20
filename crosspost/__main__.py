@@ -23,6 +23,9 @@ class Server(BaseWSGIServer):
     allow_reuse_address = False   # on Windows this would let a second copy take the same port
 
 
+current = []   # the server of this process, so a test can end it
+
+
 def running(port):
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/__crosspost", timeout=2) as r:
@@ -45,13 +48,14 @@ def main(argv=None):
     app = create_app(a.data, a.port)
     try:
         server = Server("127.0.0.1", a.port, app, handler=Quiet)
-    except OSError:
+    except (OSError, SystemExit):
         if running(a.port):   # someone else started it a moment ago
             if not a.no_browser:
                 webbrowser.open(url)
             return 0
         print(f"Port {a.port} is used by another program. Start with --port and another number.")
         return 2
+    current.append(server)
     if not a.no_browser:
         webbrowser.open(url)
     try:
