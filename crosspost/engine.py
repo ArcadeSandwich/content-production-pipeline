@@ -526,19 +526,24 @@ class Engine:
 
     @staticmethod
     def _left(root):
-        """What is still there, in words (never file names)."""
+        """What is still there, in words (never file names). Anything in the two folders counts, except an
+        empty app.db (a tab that asked for data made it; the new store takes it over)."""
+        names = {"app.db": "the history", "media": "the video copies", "pieces": "the video copies",
+                 "connection.json": "the saved connection", "saved-connections.key": "the saved connection",
+                 "google-client.json": "the Google key file", "running.json": None, "running.lock": None}
         words = []
         for name in ("pretend", "real"):
             folder = root / name
-            if (folder / "app.db").exists():
-                words.append("the history")
-            if (folder / "media").exists() and any((folder / "media").rglob("*")):
-                words.append("the video copies")
-            if (folder / "connection.json").exists() or (folder / "saved-connections.key").exists():
-                words.append("the saved connection")
-            if (folder / "google-client.json").exists():
-                words.append("the Google key file")
-        return list(dict.fromkeys(words))
+            if not folder.exists():
+                continue
+            for item in folder.rglob("*"):
+                if item.is_dir():
+                    continue
+                top = item.relative_to(folder).parts[0]
+                if top == "app.db" and item.stat().st_size == 0:
+                    continue
+                words.append(names.get(top, "other files of the program"))
+        return list(dict.fromkeys(w for w in words if w))
 
     # ----- reading -----
     def _post(self, p):

@@ -1,8 +1,11 @@
 """X5.3 and X5.2: several requests at once, and deleting that excludes everything that writes."""
 import json
 from pathlib import Path
+import shutil
 import socket
+import sys
 import sqlite3
+import tempfile
 import threading
 import time
 import urllib.error
@@ -12,6 +15,7 @@ from unittest import mock
 from crosspost import __main__ as start
 from crosspost import previews
 from crosspost.app import create_app
+from crosspost.engine import Engine
 from .helpers import Base
 from .test_safety import free_port
 
@@ -246,3 +250,32 @@ class AnEmptyDatabaseMadeByATab(Base):
         self.assertEqual(self.engine.post_draft(), 1)
         self.post("/delete-everything", {"sure": "1"})                       # and a second delete works
         self.assertEqual(self.get("/").status_code, 200)
+
+
+class WhatIsLeft(Base):
+    def test_a_part_of_a_clip_that_stays_is_said(self):                    # X8.3
+        self.ready()
+        pieces = self.data / "pretend" / "pieces"
+        pieces.mkdir(parents=True, exist_ok=True)
+        part = pieces / ("ab" * 16 + ".part")
+        part.write_bytes(b"half a clip")
+        with open(part, "rb"):                                              # Windows: a file in use stays
+            left, _ = self.engine.delete_everything()
+        self.assertIn("the video copies", left)
+
+    def test_anything_else_in_the_folders_counts_too(self):                # X8.3
+        self.ready()
+        with open(self.data / "pretend" / "strange.txt", "w") as held:
+            held.write("x")
+            left, _ = self.engine.delete_everything()
+        self.assertEqual(left, ["other files of the program"] if sys.platform == "win32" else [])
+
+    def test_an_empty_database_is_not_news(self):                          # X8.3
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root, True)
+        self.assertEqual(Engine._left(root), [])
+        (root / "pretend").mkdir()
+        (root / "pretend" / "app.db").write_bytes(b"")
+        self.assertEqual(Engine._left(root), [])
+        (root / "pretend" / "app.db").write_bytes(b"data")
+        self.assertEqual(Engine._left(root), ["the history"])
