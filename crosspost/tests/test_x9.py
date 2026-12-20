@@ -1,4 +1,5 @@
 """X9: a delete that cannot change the database must not leave an upload that the next start finishes."""
+import shutil
 import sqlite3
 import threading
 import time
@@ -88,7 +89,7 @@ class Held(Base):
 
     def test_the_mark_goes_away_when_it_worked(self):                      # X9.1
         self.delete_then_restart()
-        self.assertFalse((self.data / "deleting.mark").exists())
+        self.assertFalse((self.data / "deleting-pretend.mark").exists())
 
     def test_if_not_even_the_mark_can_be_written_nothing_is_deleted(self):   # X9.1
         with mock.patch("pathlib.Path.write_text", side_effect=OSError("disk full")):
@@ -162,3 +163,51 @@ class PretendSchedule(Base):
             post_id = self.engine.post_draft()
             self.settle()
         self.assertEqual(self.states(post_id), {"youtube-pretend": "done", "second-pretend": "done"})
+
+
+class OtherMode(Base):
+    """X9.4: a mode's mark stays while that mode's database is still there; its next start stops the rows first."""
+    def test_both_directions(self):
+        import shutil
+        for running, other in (("pretend", "real"), ("real", "pretend")):
+            with self.subTest(running=running):
+                self.check(running, other)
+
+    def check(self, running, other):
+        import tempfile
+        from pathlib import Path
+        from crosspost.store import Store
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        # an upload that was cut off in the other mode
+        old = Store(tmp / other)
+        old.execute("INSERT INTO posts (token, title, caption, clip_sha, clip_name, clip_size, created) "
+                    "VALUES ('t', 'T', '', 'x', 'a.mp4', 1, 'now')")
+        old.execute("INSERT INTO sends (post_id, platform, state, address, updated) VALUES (1, ?, 'sending', 'addr', 'now')",
+                    ("youtube" if other == "real" else "youtube-pretend",))
+        held = open(tmp / other / "app.db", "rb")                            # another program holds it open
+        self.addCleanup(held.close)
+        app = create_app(tmp, mode=running, step_delay=0, resume=False)
+        engine = app.extensions["crosspost"]
+        self.addCleanup(engine.stop_all)
+        left, _ = engine.delete_everything()
+        self.assertIn("the history", left)
+        self.assertTrue((tmp / f"deleting-{other}.mark").exists())          # the other mode's mark stays
+        self.assertFalse((tmp / f"deleting-{running}.mark").exists())       # its own went with its rows
+        self.assertEqual(sqlite_state(tmp / other / "app.db"), "sending")    # pretend never touched real (and back)
+        held.close()
+        sends = []
+        again = create_app(tmp, mode=other, step_delay=0, resume=True)       # a start in the other mode
+        self.addCleanup(again.extensions["crosspost"].stop_all)
+        time.sleep(0.4)
+        rows = again.extensions["crosspost"].store.query("SELECT state FROM sends")
+        self.assertEqual([r["state"] for r in rows], ["stopped"])            # stopped first: nothing was sent
+        self.assertFalse((tmp / f"deleting-{other}.mark").exists())
+
+
+def sqlite_state(path):
+    con = sqlite3.connect(path)
+    try:
+        return con.execute("SELECT state FROM sends").fetchone()[0]
+    finally:
+        con.close()

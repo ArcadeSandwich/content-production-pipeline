@@ -474,8 +474,9 @@ class Engine:
             raise box["failed"]
         return box.get("done")
 
-    def _mark(self):
-        return self.store.folder.parent / "deleting.mark"
+    def _mark(self, mode=None):
+        """One mark per mode: a mode's mark only goes away when that mode's database is gone or its rows are changed."""
+        return self.store.folder.parent / f"deleting-{mode or self.mode}.mark"
 
     def _stop_rows(self):
         """Every send that is on its way becomes stopped, or unsure if its last piece was on its way, so that
@@ -572,7 +573,8 @@ class Engine:
             p.cancel()   # first of all: whatever waits for a platform ends now, so nothing holds the gate up
         with self.gate.exclusive():
             try:   # first a small mark: if the database can't be written now, the next start still knows
-                self._mark().write_text("deleting")
+                for m in ("pretend", "real"):
+                    self._mark(m).write_text("deleting")
             except OSError:
                 return ["everything (the delete could not begin)"], False
             try:
@@ -598,7 +600,13 @@ class Engine:
                         break
                     time.sleep(0.2)
                 left = self._left(root)
-                rows_safe = rows_safe or "the history" not in left   # the rows are changed or gone
+                def gone(m):
+                    db = root / m / "app.db"
+                    return not db.exists() or db.stat().st_size == 0
+                other = "real" if self.mode == "pretend" else "pretend"   # never read or written from here
+                rows_safe = rows_safe or gone(self.mode)   # the rows are changed or gone
+                if gone(other):
+                    self._mark(other).unlink(missing_ok=True)   # else it stays: that mode stops the rows at its next start
                 try:
                     self.store = self._limited(lambda: Store(root / self.mode))   # an empty start for the next post
                 except (sqlite3.Error, OSError):
