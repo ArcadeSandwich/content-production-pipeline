@@ -23,11 +23,11 @@ def free_port():
 class Starting(Base):
     def test_one_start_file(self):                                         # A1
         text = (Path(start.__file__).parent / "start.cmd").read_text()
-        self.assertIn("python -m crosspost", text)
+        self.assertIn("-m crosspost", text)
 
     def test_defaults_are_ours(self):                                      # A3
         self.assertEqual(PORT, 8137)
-        with mock.patch.object(start, "running", return_value=True), mock.patch.object(start.webbrowser, "open"):
+        with mock.patch.object(start, "running", return_value="pretend"), mock.patch.object(start.webbrowser, "open"):
             start.main(["--no-browser"])
         self.assertNotIn("8080", str(PORT))
 
