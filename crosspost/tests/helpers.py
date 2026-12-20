@@ -5,6 +5,9 @@ import time
 import unittest
 from pathlib import Path
 
+from unittest import mock
+
+from crosspost import clock
 from crosspost.app import create_app
 
 def future(days=30):
@@ -40,6 +43,10 @@ class Base(unittest.TestCase):
         socket.socket.connect = _only_here
         self.addCleanup(setattr, socket.socket, "connect", _connect)
         REACHED.clear()
+        clock._last = None
+        patch = mock.patch.object(clock, "_ask_all", lambda: [time.time()] * 4)   # pretend clocks: nothing is asked
+        patch.start()
+        self.addCleanup(patch.stop)
         self.addCleanup(self.nothing_left_the_computer)
         self.start()
 

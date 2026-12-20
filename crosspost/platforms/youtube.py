@@ -28,8 +28,8 @@ import urllib.request
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
-from .. import clock, locked
-from . import Lost, Platform, Problem, Unsure, register
+from .. import locked
+from . import Lost, Platform, Problem, Unsure, register, schedule
 
 log = logging.getLogger("crosspost.youtube")
 
@@ -43,8 +43,6 @@ SCOPES = ("https://www.googleapis.com/auth/youtube.upload", "https://www.googlea
 PIECE = 8 * 1024 * 1024   # YouTube wants a multiple of 256 KB
 TIMEOUT = 300
 CATEGORIES = {"Gaming": "20", "Entertainment": "24", "Music": "10", "People & Blogs": "22"}
-AHEAD = 10 * 60           # a schedule must be at least this far ahead when Post is pressed
-LAST_MOMENT = 60          # and this far when the video is complete
 REASONS = {
     "quotaExceeded": "YouTube's daily limit for this program is used up. Try again tomorrow.",
     "rateLimitExceeded": "YouTube asks us to slow down. Try again in a few minutes.",
@@ -271,26 +269,6 @@ def access_token(home):
     raise Lost("no new token")
 
 
-# ---------- clocks (D5) ----------
-
-def _real_time():
-    try:
-        return clock.now(max_age=60)
-    except clock.NoClock:
-        raise Problem("The clocks on the internet can't be reached, so a schedule can't be checked. "
-                      "Nothing was scheduled. Try again in a few minutes.") from None
-
-
-def _utc(when):
-    try:
-        at = datetime.fromisoformat(str(when).replace("Z", "+00:00"))
-    except ValueError:
-        raise Problem("The publish time is not a time.") from None
-    if at.tzinfo is None:
-        raise Problem("The publish time has no time zone.")
-    return at.astimezone(timezone.utc)
-
-
 # ---------- the platform ----------
 
 @register
@@ -409,7 +387,7 @@ class YouTube(Platform):
             status["containsSyntheticMedia"] = True
         if when:   # up as private now; YouTube itself makes it public at that time
             status.update(privacyStatus="private",
-                          publishAt=_utc(when).isoformat(timespec="seconds").replace("+00:00", "Z"))
+                          publishAt=schedule.utc(when).isoformat(timespec="seconds").replace("+00:00", "Z"))
         return {"snippet": {"title": title, "description": text, "tags": tags,
                             "categoryId": CATEGORIES.get(options.get("category"), "22")}, "status": status}
 
@@ -419,15 +397,11 @@ class YouTube(Platform):
         if not clip:
             raise Problem("Choose a video first.")
         self._video(post, options, when)
-        if when and _utc(when).timestamp() - _real_time() < AHEAD:
-            raise Problem("The publish time must be at least 10 minutes from now. Choose a later time.")
+        schedule.check_ahead(when)
 
     def _in_time(self, video):
         """Nothing may go out at a moment nobody chose."""
-        at = video["status"].get("publishAt")
-        if at and _utc(at).timestamp() - _real_time() < LAST_MOMENT:
-            raise Problem("The publish time came before the video was completely sent, so it was not posted. "
-                          "Choose a new time.")
+        schedule.check_last_moment(video["status"].get("publishAt"))
 
     # ----- the upload -----
     def _refused(self, status, answer):

@@ -95,3 +95,70 @@ class Held(Base):
             r = self.post("/delete-everything", {"sure": "1"})
         self.assertIn("left=", r.headers["Location"])
         self.assertEqual(len(self.engine.history()), 1)                     # the history is still there
+
+
+class PretendSchedule(Base):
+    """X9.3: "YouTube (pretend)" follows the same rule about a chosen time as the real one."""
+    def schedule(self, minutes):
+        from datetime import datetime, timedelta, timezone
+        return (datetime.now(timezone.utc) + timedelta(minutes=minutes)).isoformat(timespec="seconds")
+
+    def try_post(self, minutes):
+        self.ready(platforms=("youtube-pretend",), when=self.schedule(minutes))
+        return self.engine.post_draft()
+
+    def test_five_minutes_ahead_is_refused_and_ten_is_not(self):
+        from crosspost.platforms import Problem
+        with self.assertRaises(Problem) as e:
+            self.try_post(5)
+        self.assertIn("at least 10 minutes", str(e.exception))
+        self.assertEqual(self.engine.history(), [])
+        post_id = self.try_post(12)
+        self.settle()
+        self.assertEqual(self.states(post_id), {"youtube-pretend": "scheduled"})
+
+    def test_no_clocks_nothing_is_scheduled(self):
+        from crosspost import clock
+        from crosspost.platforms import Problem
+        with mock.patch.object(clock, "_ask_all", lambda: []):
+            clock._last = None
+            with self.assertRaises(Problem) as e:
+                self.try_post(60)
+        self.assertIn("clocks", str(e.exception))
+        self.assertEqual(self.engine.history(), [])
+
+    def test_a_pc_clock_three_hours_off_is_not_believed(self):
+        import time as t
+        from crosspost import clock
+        from crosspost.platforms import Problem
+        real = t.time() - 3 * 3600          # the clocks on the internet say it is 3 hours earlier than this PC says
+        with mock.patch.object(clock, "_ask_all", lambda: [real] * 4):
+            clock._last = None
+            # 20 minutes ahead by this PC, but the online clocks are 3 hours behind it: even further ahead, fine
+            self.assertIsNotNone(self.try_post(20))
+        late = t.time() + 3 * 3600          # the online clocks are 3 hours AHEAD of this PC: 20 minutes is the past
+        with mock.patch.object(clock, "_ask_all", lambda: [late] * 4):
+            clock._last = None
+            with self.assertRaises(Problem):
+                self.try_post(20)
+
+    def test_a_time_that_comes_too_close_while_sending_stops_before_the_last_piece(self):
+        from crosspost.platforms import schedule
+        calls = []
+        real = schedule.real_time
+        def clocks():
+            calls.append(1)
+            return real() + (7200 if len(calls) > 1 else 0)   # Post is fine; before the last piece it is late
+        with mock.patch.object(schedule, "real_time", clocks):
+            post_id = self.try_post(30)
+            self.settle()
+        self.assertEqual(self.states(post_id), {"youtube-pretend": "stopped"})
+        self.assertIn("not posted", self.engine.post(post_id)["platforms"][0]["message"])
+
+    def test_post_now_and_a_platform_without_scheduling_never_ask_a_clock(self):
+        from crosspost.platforms import schedule
+        with mock.patch.object(schedule, "real_time", side_effect=AssertionError("a clock was asked")):
+            self.ready(platforms=("youtube-pretend", "second-pretend"))
+            post_id = self.engine.post_draft()
+            self.settle()
+        self.assertEqual(self.states(post_id), {"youtube-pretend": "done", "second-pretend": "done"})

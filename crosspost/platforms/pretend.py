@@ -8,7 +8,7 @@ import secrets
 import sqlite3
 from pathlib import Path
 
-from . import Lost, Platform, Problem, Unsure, register
+from . import Lost, Platform, Problem, Unsure, register, schedule
 
 BEHAVIOURS = {"succeed": "Succeed", "fail": "Fail", "lose": "Lose the connection", "unclear": "Give an unclear answer"}
 STEPS = 10
@@ -62,6 +62,8 @@ class Pretend(Platform):
                 return link()   # it was made before we heard about it: ask, don't make another
             while job.sent < STEPS:
                 job.step()
+                if job.sent == STEPS - 1 and self.can_schedule:
+                    schedule.check_last_moment(job.when)   # before the last piece, as the real one does
                 if behaviour == "fail" and job.sent >= 3:
                     raise Problem(f"{self.label} refused the video. This is a pretend failure.")
                 if behaviour == "lose" and job.sent >= LOSE_AT and job.lost < LOSE_TIMES:
@@ -95,6 +97,7 @@ class PretendYouTube(Pretend):
         super().check(post, options, clip, when)
         if len(post["title"].strip()) > 100:
             raise Problem(f"{self.label} needs a title of at most 100 characters.")
+        schedule.check_ahead(when)   # the same rule as the real YouTube (and post now never asks a clock)
 
 
 @register

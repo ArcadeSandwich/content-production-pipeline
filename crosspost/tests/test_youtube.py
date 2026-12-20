@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from unittest import mock
 
 from crosspost import clock, platforms
-from crosspost.platforms import youtube
+from crosspost.platforms import schedule, youtube
 from .helpers import BASE, Base
 from .real_helpers import KEY, REFRESH, RealBase
 
@@ -243,11 +243,11 @@ class Posting(RealBase):
     def test_time_passing_during_the_upload_stops_it_before_the_last_piece(self):   # D5
         self.ready(platforms=("youtube",), when=later(2))
         calls = []
-        real = youtube._real_time
+        real = schedule.real_time
         def clocks():
             calls.append(1)
             return real() + (7200 if len(calls) > 2 else 0)   # Post, opening the upload: fine; the last piece: late
-        with mock.patch.object(youtube, "_real_time", clocks):
+        with mock.patch.object(schedule, "real_time", clocks):
             post_id = self.engine.post_draft()
             self.settle()
         self.assertEqual(self.states(post_id), {"youtube": "stopped"})
@@ -255,8 +255,8 @@ class Posting(RealBase):
         self.assertEqual(self.google.videos, [])
 
     def test_two_clocks_check_the_schedule_in_time(self):
-        self.assertEqual(youtube.AHEAD, 600)
-        self.assertEqual(youtube.LAST_MOMENT, 60)
+        self.assertEqual(schedule.AHEAD, 600)
+        self.assertEqual(schedule.LAST_MOMENT, 60)
 
     def test_not_connected_means_not_posted(self):
         (self.home / "connection.json").unlink()
