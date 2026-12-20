@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, form_field, clip_facts with context %}
+{% block title %}New post{% endblock %}
+{% block body %}
+<div class="pagehead"><div>
+  <h1>New post</h1>
+  <p class="sub">Choose a clip, write the text, tick where it goes.</p>
+</div></div>
+
+<section class="card formsec" aria-labelledby="clip-title">
+  <h2 id="clip-title">{{ icon('film') }}Clip</h2>
+  <p class="sub">Crosspost works with a copy. Your own file is never changed.</p>
+  {% if draft.clip %}
+  {% call clip_facts(draft.clip) %}
+  <button type="button" class="outline sm" id="remove">{{ icon('trash') }}Remove clip</button>
+  {% endcall %}
+  {% else %}
+  <label>Video file <input type="file" accept="video/*" id="file"></label>
+  <progress id="clip-bar" max="100" value="0" aria-label="Copying the clip" hidden></progress>
+  {% endif %}
+  <p class="small says" id="clip-says" role="status"></p>
+  {% if media_notice() %}<p class="muted small" id="media-notice">{{ media_notice() }}</p>{% endif %}
+</section>
+
+<form method="post" action="/post" id="draft" autocomplete="off">
+  {{ form_field() }}<input type="hidden" name="draft" value="{{ draft.id }}"><input type="hidden" name="clip" value="{{ draft.clip.id if draft.clip }}">
+  <section class="card formsec" aria-labelledby="text-title">
+    <h2 id="text-title">{{ icon('list') }}Text</h2>
+    <p class="sub">The same text goes to every platform you tick.</p>
+    <label>Title <input name="title" maxlength="5000" value="{{ draft.title or '' }}"></label>
+    <label>Caption <textarea name="caption" rows="5" maxlength="5000">
+{{ draft.caption or '' }}</textarea></label>
+  </section>
+
+  <section class="card">
+    <fieldset class="formsec">
+      <legend><h2>{{ icon('send') }}Where it goes</h2></legend>
+      <p class="sub">Tick a platform to see its own settings.</p>
+      <div class="pfboxes">
+        {% for p in platforms %}
+        {% set on = p.id in draft.platforms %}
+        {% set chosen = draft.platforms.get(p.id) or {} %}
+        <div class="pfbox" data-platform="{{ p.id }}" data-label="{{ p.label }}" {{ 'data-can-schedule' if p.can_schedule }}>
+          <label class="check"><input type="checkbox" data-pick {{ 'checked' if on }}> {{ p.label }}</label>
+          {% if p.options %}
+          <div class="opts" {{ 'hidden' if not on }}>
+            {% for o in p.options %}
+            {% set value = chosen.get(o.name, o.default) %}
+            {% if o.kind == 'check' %}
+            <label class="check"><input type="checkbox" data-option="{{ o.name }}" data-says="{{ o.label }}" {{ 'checked' if value }}> {{ o.label }}</label>
+            {% elif o.kind == 'select' %}
+            <label>{{ o.label }} <select data-option="{{ o.name }}" data-says="{{ o.label }}">
+              {% for c in o.choices %}<option {{ 'selected' if c == value }}>{{ c }}</option>{% endfor %}</select></label>
+            {% else %}
+            <label>{{ o.label }} <input data-option="{{ o.name }}" data-says="{{ o.label }}" maxlength="500" value="{{ value or '' }}"></label>
+            {% endif %}
+            {% endfor %}
+          </div>
+          {% endif %}
+        </div>
+        {% else %}
+        <p class="muted">There are no platforms to post to.</p>
+        {% endfor %}
+      </div>
+    </fieldset>
+
+    <fieldset class="when" id="when" hidden>
+      <legend><h3>When</h3></legend>
+      <div class="choices">
+        <label class="check"><input type="radio" name="moment" value="now" {{ 'checked' if not draft.later }}> Now</label>
+        <label class="check"><input type="radio" name="moment" value="later" {{ 'checked' if draft.later }}> At a time I choose</label>
+        <input type="datetime-local" id="time" value="{{ draft.when|time_field }}" aria-label="Date and time" {{ 'hidden' if not draft.later }}>
+      </div>
+    </fieldset>
+
+    <div class="plan" id="plan" hidden><strong>When you press the button</strong><ul></ul></div>
+    <div class="formfoot">
+      <span class="muted small grow" id="saved" role="status"></span>
+      <button class="lg brand-btn" id="go" aria-describedby="plan">{{ icon('send') }}<span>Post</span></button>
+    </div>
+    <div class="alert bad" id="problem" role="alert" hidden>{{ icon('alert') }}<div></div></div>
+  </section>
+</form>
+{% endblock %}

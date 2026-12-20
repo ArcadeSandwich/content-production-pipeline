@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, form_field, clip_facts with context %}
+{% block title %}{{ post.title or 'Post' }}{% endblock %}
+{% block body %}
+<a class="back" href="/history">{{ icon('arrow-left') }}History</a>
+<div class="pagehead">
+  <div><h1>{{ post.title or (post.clip.name if post.clip) or 'Post without a title' }}</h1><p class="sub">{{ post.created|moment }}</p></div>
+  <a class="btn outline" href="/">{{ icon('plus') }}New post</a>
+</div>
+
+<section class="card" aria-labelledby="results-title">
+  <div class="cardhead"><h2 id="results-title">{{ icon('send') }}How it went</h2></div>
+  <p class="sr-only" id="news" role="status"></p>
+  <ul class="results" id="results" data-address="/post/{{ post.id }}/state">
+    {% for p in post.platforms %}
+    <li data-platform="{{ p.id }}" data-state="{{ p.state }}" data-says="{{ p.label }}: {{ STATES[p.state] }}" {% if p.state == 'scheduled' and p.when|due %}data-due="{{ p.when|due }}"{% endif %}>
+      <div class="head"><h3>{{ p.label }}</h3><span class="status s-{{ p.state }}">{{ STATES[p.state] }}</span>{% if p.pretend %}<span class="tag">Pretend</span>{% endif %}</div>
+      {% if p.state == 'sending' %}
+      <progress max="100" value="{{ p.percent or 0 }}" aria-label="{{ p.label }}"></progress>
+      <p class="muted small" data-percent>{{ p.percent or 0 }}% sent</p>
+      {% elif p.state == 'scheduled' and p.when %}
+      {% if p.when|due %}<p>{{ p.label }} makes it public at <strong>{{ p.when|moment }}</strong>. This computer may be off by then.</p>
+      {% else %}<p>It was set to go public at <strong>{{ p.when|moment }}</strong>.</p>{% endif %}
+      {% endif %}
+      <p data-message {{ 'hidden' if not p.message }}>{{ p.message or '' }}</p>
+      {% if p.state == 'unsure' %}<p>It may be posted, or it may not. Crosspost does not send it again by itself.</p>{% endif %}
+      {# A pretend post is nowhere, so there is nothing to open. #}
+      {% set address = p.link if not p.pretend and (p.link or '').startswith('https://') else '' %}
+      {% if address or p.can_retry or p.can_send_anyway %}
+      <div class="actions">
+        {# An old page sends an old number, and then nothing is sent. #}
+        {% set attempt %}<input type="hidden" name="attempt" value="{{ p.attempt }}">{% endset %}
+        {% if address %}<a class="btn outline sm" id="open-{{ p.id }}" href="{{ address }}" target="_blank" rel="noopener noreferrer">{{ icon('external') }}Open the post<span class="sr-only"> on {{ p.label }}</span></a>{% endif %}
+        {% if p.can_retry %}
+        <form method="post" action="/post/{{ post.id }}/{{ p.id }}/again">{{ form_field() }}{{ attempt }}<button class="sm" id="again-{{ p.id }}">{{ icon('refresh') }}Try again<span class="sr-only"> on {{ p.label }}</span></button></form>
+        {% elif p.can_send_anyway %}
+        <form method="post" action="/post/{{ post.id }}/{{ p.id }}/again" data-confirm="Send it once more to {{ p.label }}?"
+              data-confirm-text="If the first one did arrive, it will be there twice." data-confirm-ok="Send it once more">
+          {{ form_field() }}{{ attempt }}<button class="sm outline" id="again-{{ p.id }}">{{ icon('refresh') }}Send it anyway<span class="sr-only"> to {{ p.label }}</span></button></form>
+        {% endif %}
+      </div>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="muted small" id="leave" {{ 'hidden' if not post.platforms|selectattr('state', 'equalto', 'sending')|list }}>You can leave this page. Crosspost keeps sending as long as the program is open.</p>
+  <div class="alert bad" id="problem" role="alert" hidden>{{ icon('alert') }}<div></div></div>
+</section>
+
+<section class="card" aria-labelledby="what-title">
+  <div class="cardhead"><h2 id="what-title">{{ icon('film') }}What you sent</h2></div>
+  {{ clip_facts(post.clip) if post.clip }}
+  {% if post.caption %}<p class="caption">{{ post.caption }}</p>{% else %}<p class="muted">No caption.</p>{% endif %}
+</section>
+{% endblock %}

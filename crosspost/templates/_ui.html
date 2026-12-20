@@ -1,0 +1,16 @@
+{# Small building blocks shared by the pages. Icons: Lucide (ISC), static/icons/LICENSE-lucide.txt #}
+{% macro icon(name) -%}
+<svg class="icon" aria-hidden="true"><use href="{{ url_for('pages.static', filename='icons/icons.svg') }}#{{ name }}"></use></svg>
+{%- endmacro %}
+
+{% macro form_field() -%}<input type="hidden" name="form_key" value="{{ form_key() }}">{%- endmacro %}
+
+{% macro clip_facts(clip) -%}
+<div class="clip">
+  {# picture_ready: true, false (it is being made) or none (there will be none) #}
+  <span class="frame">{% if clip.picture_ready is none %}<span class="small">No preview</span>{% else %}{{ icon('film') }}<img src="{{ clip.picture }}" alt="">{% endif %}</span>
+  <div class="what"><strong>{{ clip.name }}</strong>
+    <p class="muted small">{{ clip.seconds|duration if clip.seconds }}{{ ' · ' if clip.seconds and clip.width }}{% if clip.width %}{{ clip.width }} × {{ clip.height }}{% endif %}</p></div>
+  {{ caller() if caller }}
+</div>
+{%- endmacro %}

@@ -1,0 +1,55 @@
+{% from "_ui.html" import icon with context %}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{% endblock %} · Crosspost{{ ' (pretend mode)' if pretend }}</title>
+<script src="{{ url_for('pages.static', filename='theme.js') }}"></script>
+<link rel="stylesheet" href="{{ url_for('pages.static', filename='tokens.css') }}">
+<link rel="stylesheet" href="{{ url_for('pages.static', filename='style.css') }}">
+<script src="{{ url_for('pages.static', filename='app.js') }}" defer></script>
+</head>
+<body>
+{% set menu = [('/', 'pages.crosspost', 'send', 'New post'), ('/history', 'pages.history', 'history', 'History'), ('/settings', 'pages.settings', 'settings', 'Settings')] %}
+<a class="skip" href="#main">Skip to the content</a>
+<div class="shell">
+  <nav class="side" aria-label="Menu">
+    <a class="brand" href="/"><span class="logo">{{ icon('clapperboard') }}</span><span>Crosspost<span class="ver">Prototype 4.0</span></span></a>
+    {% for address, page, sign, name in menu %}
+    <a href="{{ address }}" class="navlink {{ 'on' if request.endpoint == page }}" {{ 'aria-current=page' if request.endpoint == page }}>{{ icon(sign) }}<span>{{ name }}</span></a>
+    {% endfor %}
+  </nav>
+  <div class="mainwrap">
+    <header class="topbar">
+      <button id="sidetoggle" type="button" class="ghost icon-only" aria-label="Wide menu" aria-expanded="true">{{ icon('panel-left') }}</button>
+      <div class="crumbs">{{ self.title() }}</div>
+      <button type="button" class="ghost icon-only" id="themetoggle" aria-label="Switch light or dark mode">{{ icon('moon') }}</button>
+    </header>
+    <main id="main" tabindex="-1">
+      {% if pretend %}<div class="alert warn" id="pretend">{{ icon('info') }}<div><strong>Pretend mode.</strong> Nothing is really posted, and no platform is contacted.</div></div>{% endif %}
+      {# One sentence of the program, shown once. A page that app.js only reads for its results must not use it up. #}
+      {% set said = notice() if not request.headers.get('X-Only-Results') %}
+      {% if said %}
+      <div class="alert {{ {'ok': 'ok', 'not_told': 'warn'}.get(said.kind, 'bad') }}" id="notice" role="{{ 'status' if said.kind == 'ok' else 'alert' }}">{{ icon('circle-check' if said.kind == 'ok' else 'alert') }}<div>{{ said.text }}
+        {% if said.kind == 'not_told' %}<a href="{{ END_ACCESS[1] }}" target="_blank" rel="noopener noreferrer">Open the page with your connections at {{ END_ACCESS[0] }}</a>{% endif %}</div></div>
+      {% endif %}
+      <noscript><div class="alert bad">{{ icon('alert') }}<div>JavaScript is switched off in this browser. Crosspost needs it.</div></div></noscript>
+      {% block body %}{% endblock %}
+    </main>
+  </div>
+</div>
+<nav class="tabbar" aria-label="Menu">
+  {% for address, page, sign, name in menu %}
+  <a href="{{ address }}" class="{{ 'on' if request.endpoint == page }}" {{ 'aria-current=page' if request.endpoint == page }}>{{ icon(sign) }}{{ name }}</a>
+  {% endfor %}
+</nav>
+<dialog id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+  <h2 id="confirm-title"></h2>
+  <p class="muted" id="confirm-text"></p>
+  <div class="formfoot">
+    <button type="button" class="outline" data-no>Cancel</button>
+    <button type="button" data-ok></button>
+  </div>
+</dialog>
+</body>
+</html>
