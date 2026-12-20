@@ -1,9 +1,10 @@
 """The whole program in a real, hidden browser: walk.mjs presses the buttons and looks at the pages.
 
-It needs three things that are not in this repository, and it installs nothing. Without them it is skipped:
+It needs four things that are not in this repository, and it installs nothing. Without them it is skipped:
 - Chrome or Edge: the variable CROSSPOST_BROWSER gives its full path
 - Node 22 or newer
 - FFmpeg, to make a small test clip
+- the internet, only for its clocks: the program asks them before it schedules anything. Nothing is posted
 CROSSPOST_PICTURES may name a folder for the pictures it takes; otherwise they are thrown away. It takes about two minutes.
 """
 import os
@@ -37,6 +38,8 @@ class Browser(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             out = os.environ.get("CROSSPOST_PICTURES") or folder
             walk = subprocess.run([node, str(HERE / "walk.mjs"), str(HERE.parent.parent), out, str(port), sys.executable, BROWSER, ffmpeg])
+        if walk.returncode == 2:
+            self.skipTest("the clocks on the internet can't be reached")
         self.assertEqual(walk.returncode, 0, "the lines with FAIL say what went wrong")
 
 
